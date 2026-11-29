@@ -1,10 +1,6 @@
-"""Morceau 4 : validations humaines + vrai dossier de travail.
+"""La boucle de chat avec l'orchestrateur.
 
-Nouveautés par rapport au morceau 3 :
-- FilesystemBackend : les fichiers de l'agent sont écrits pour de vrai,
-  mais uniquement dans ./workspace (il ne peut pas en sortir) ;
-- interrupt_on : l'agent se met en PAUSE avant write_file / edit_file ;
-- Command(resume=...) : on reprend le graphe avec ta décision.
+L'agent lui-même (sous-agents, outils, prompt) est construit dans orchestrateur.py.
 
 Usage :
     uv run python agent.py              # conversation "principal"
@@ -13,28 +9,12 @@ Usage :
 
 import sqlite3
 import sys
-from pathlib import Path
-import asyncio
-import os
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from docker_sandbox import DockerSandbox
-from documents_agent import documents
 
-from deepagents import create_deep_agent
-from deepagents.backends import CompositeBackend, FilesystemBackend, StoreBackend
-from dotenv import load_dotenv
-from langchain.agents.middleware import TodoListMiddleware
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.store.sqlite import SqliteStore
 from langgraph.types import Command
 
-load_dotenv()  # charge ANTHROPIC_API_KEY depuis .env
-
-# --- Le dossier de travail -------------------------------------------------
-# virtual_mode=True : pour l'agent, "/" = ./workspace. Il ne peut ni remonter
-# avec "../" ni viser un chemin absolu de ta machine.
-WORKSPACE = Path("workspace")
-WORKSPACE.mkdir(exist_ok=True)
+from orchestrateur import WORKSPACE, construire_agent
 
 # --- La mémoire (morceau 3) --------------------------------------------------
 connexion = sqlite3.connect("agent.db", check_same_thread=False)
@@ -49,94 +29,7 @@ connexion_store = sqlite3.connect("agent.db", check_same_thread=False, isolation
 store = SqliteStore(connexion_store)
 store.setup()                   # crée la table la première fois
 
-# Aiguillage : /memories/... → agent.db ; tout le reste → Docker.
-backend = CompositeBackend(
-    default=DockerSandbox(WORKSPACE),
-    routes={"/memories/": StoreBackend(namespace=lambda rt: ("memoires",), store=store)},
-)
-
-# --- Les outils GitHub via MCP (étape 3) -------------------------------------
-client_github = MultiServerMCPClient({
-    "github": {
-        "transport": "streamable_http",
-        "url": "https://api.githubcopilot.com/mcp/",
-        "headers": {
-            "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
-            "X-MCP-Toolsets": "issues",  # on ne charge QUE les outils d'issues
-        },
-    }
-})
-
-
-def rendre_synchrone(outil):
-    """Les outils MCP sont asynchrones ; notre programme ne l'est pas. Adaptateur."""
-    def version_sync(**arguments):
-        return asyncio.run(outil.coroutine(**arguments))
-    outil.func = version_sync
-    return outil
-
-
-outils_github = [rendre_synchrone(o) for o in asyncio.run(client_github.get_tools())]
-print("🔌 Outils GitHub :", ", ".join(o.name for o in outils_github))
-
-# Lecture libre (get_, list_, search_) ; tout le reste demande ta validation.
-LECTURE = ("get_", "list_", "search_")
-validation_github = {o.name: True for o in outils_github if not (o.name.startswith(LECTURE)) or o.name.endswith("_read")}
-
-# --- Le sous-agent documents (étape 5) : voir documents_agent.py ------------
-
-automatisation = {
-    "name": "automatisation",
-    "description": "Agit sur GitHub : lister, lire, créer ou commenter des issues du dépôt nicobald/test_agent.",
-    "system_prompt": "Tu gères les issues GitHub du dépôt nicobald/test_agent. Réponds en français, brièvement.",
-    "model": "anthropic:claude-haiku-5-5",
-    "tools": outils_github,
-    "interrupt_on": validation_github,
-}
-
-code = {
-    "name": "code",
-    "description": "Écrit et corrige du code, lance des commandes et des tests dans le bac à sable Docker.",
-    "system_prompt": (
-        "Tu es développeur. Ton dossier de travail est /workspace. Lance les tests avec "
-        "execute, lis les erreurs, corrige, relance jusqu'à ce que tout passe. "
-        "Réponds en français, brièvement."
-    ),
-    "model": "anthropic:claude-sonnet-5-5",
-    "interrupt_on": {"execute": True, "write_file": True, "edit_file": True},
-}
-
-recherche = {
-    "name": "recherche",
-    "description": "Cherche sur le web des informations récentes et rend une synthèse courte avec les liens.",
-    "system_prompt": (
-        "Tu es un chercheur. Fais 2 à 4 recherches, puis rends une synthèse courte "
-        "en français. Cite toujours tes sources avec leurs liens."
-    ),
-    "model": "anthropic:claude-haiku-5-5",
-    "tools": [{"type": "web_search_20260318", "name": "web_search", "max_uses": 10}],
-}
-agent = create_deep_agent(
-    model="anthropic:claude-sonnet-5-5",
-    system_prompt=(
-        "Tu es un assistant qui planifie avant d'agir. Réponds en français.\n"
-        "Quand le sous-agent documents te répond, transmets sa réponse sans y ajouter "
-        "tes propres connaissances : garde ses citations de pages, et s'il dit que les "
-        "documents ne contiennent pas l'information, dis-le aussi.\n"
-        "Ta mémoire long terme est le fichier /memories/AGENTS.md : c'est le seul fichier "
-        "relu au début de chaque conversation. Écris-y (et nulle part ailleurs) ce que tu "
-        "dois retenir sur l'utilisateur."
-    ),
-    backend=backend,
-    store=store,
-    memory=["/memories/AGENTS.md"],  # lu au début de chaque conversation
-    checkpointer=checkpointer,  # obligatoire : il garde l'état pendant la pause
-    # Les outils qui MODIFIENT quelque chose demandent ta validation.
-    # Les outils de lecture (ls, read_file, glob, grep) restent libres.
-    interrupt_on={"execute": True, "write_file": True, "edit_file": True},
-    middleware=[TodoListMiddleware()],
-    subagents=[recherche, automatisation, code, documents],
-)
+agent = construire_agent(checkpointer, store)
 
 thread_id = sys.argv[1] if len(sys.argv) > 1 else "principal"
 config = {"configurable": {"thread_id": thread_id}}
