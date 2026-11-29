@@ -21,10 +21,11 @@ from docker_sandbox import DockerSandbox
 from documents_agent import documents
 
 from deepagents import create_deep_agent
-from deepagents.backends import FilesystemBackend
+from deepagents.backends import CompositeBackend, FilesystemBackend, StoreBackend
 from dotenv import load_dotenv
 from langchain.agents.middleware import TodoListMiddleware
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.store.sqlite import SqliteStore
 from langgraph.types import Command
 
 load_dotenv()  # charge ANTHROPIC_API_KEY depuis .env
@@ -38,6 +39,21 @@ WORKSPACE.mkdir(exist_ok=True)
 # --- La mémoire (morceau 3) --------------------------------------------------
 connexion = sqlite3.connect("agent.db", check_same_thread=False)
 checkpointer = SqliteSaver(connexion)
+
+# --- La mémoire long terme ---------------------------------------------------
+# Le checkpointer garde UNE conversation. Le store garde ce qui doit survivre
+# d'une conversation à l'autre : le fichier /memories/AGENTS.md.
+# Même fichier agent.db, mais sa propre connexion : le store gère lui-même ses
+# transactions (isolation_level=None) et se bloquerait sur celle du checkpointer.
+connexion_store = sqlite3.connect("agent.db", check_same_thread=False, isolation_level=None)
+store = SqliteStore(connexion_store)
+store.setup()                   # crée la table la première fois
+
+# Aiguillage : /memories/... → agent.db ; tout le reste → Docker.
+backend = CompositeBackend(
+    default=DockerSandbox(WORKSPACE),
+    routes={"/memories/": StoreBackend(namespace=lambda rt: ("memoires",), store=store)},
+)
 
 # --- Les outils GitHub via MCP (étape 3) -------------------------------------
 client_github = MultiServerMCPClient({
@@ -106,9 +122,14 @@ agent = create_deep_agent(
         "Tu es un assistant qui planifie avant d'agir. Réponds en français.\n"
         "Quand le sous-agent documents te répond, transmets sa réponse sans y ajouter "
         "tes propres connaissances : garde ses citations de pages, et s'il dit que les "
-        "documents ne contiennent pas l'information, dis-le aussi."
+        "documents ne contiennent pas l'information, dis-le aussi.\n"
+        "Ta mémoire long terme est le fichier /memories/AGENTS.md : c'est le seul fichier "
+        "relu au début de chaque conversation. Écris-y (et nulle part ailleurs) ce que tu "
+        "dois retenir sur l'utilisateur."
     ),
-     backend=DockerSandbox(WORKSPACE),
+    backend=backend,
+    store=store,
+    memory=["/memories/AGENTS.md"],  # lu au début de chaque conversation
     checkpointer=checkpointer,  # obligatoire : il garde l'état pendant la pause
     # Les outils qui MODIFIENT quelque chose demandent ta validation.
     # Les outils de lecture (ls, read_file, glob, grep) restent libres.
@@ -130,7 +151,7 @@ def afficher(update: dict) -> None:
             continue
         for msg in contenu.get("messages", []):
             for appel in getattr(msg, "tool_calls", []) or []:
-                print(f"  [{noeud}] ajoute le pas besoin de retester🔧 {appel['name']}")
+                print(f"  [{noeud}] 🔧 {appel['name']}")
                 if appel["name"] == "write_todos":
                     for t in appel["args"].get("todos", []):
                         print(f"       - [{t.get('status')}] {t.get('content')}")
@@ -221,4 +242,5 @@ while True:
         executer({"messages": [{"role": "user", "content": demande}]})
 
 connexion.close()
+connexion_store.close()
 print("À bientôt 👋")
