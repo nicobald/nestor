@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nestor">
+<title>Nestor</title>
+<style>
+  :root {
+    color-scheme: light;
+    --fond: #f6f6f4;
+    --surface: #ffffff;
+    --texte: #191919;
+    --texte-2: #666666;
+    --trait: #e7e7e7;
+    --accent: #257de0;        /* série 1 (bleu) */
+    --accent-piste: #dcebfc;  /* même rampe, plus claire : piste de la jauge */
+    --bulle-toi: #257de0;
+    --bulle-toi-texte: #ffffff;
+    --bon: #006c10;
+    --alerte: #fbb315;
+    --critique: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --fond: #111111;
+      --surface: #191919;
+      --texte: #efefef;
+      --texte-2: #9c9c9c;
+      --trait: #303030;
+      --accent: #338ced;
+      --accent-piste: #1c3352;
+      --bulle-toi: #338ced;
+      --bon: #53c556;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fond); color: var(--texte);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--fond);
+    padding: calc(10px + env(safe-area-inset-top)) 16px 8px;
+    display: flex; align-items: baseline; justify-content: space-between;
+  }
+  header h1 { font-size: 20px; margin: 0; }
+  header small { color: var(--texte-2); }
+  main { padding: 0 12px 12px; max-width: 720px; margin: 0 auto; }
+  section { display: none; }
+  section.active { display: block; }
+  .carte { background: var(--surface); border: 1px solid var(--trait); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .carte h2 { font-size: 15px; margin: 0 0 10px; color: var(--texte-2); font-weight: 600; }
+  .discret { color: var(--texte-2); font-size: 14px; }
+  button { font: inherit; border-radius: 10px; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); padding: 8px 14px; cursor: pointer; }
+  button.principal { background: var(--accent); color: #fff; border-color: transparent; }
+  button:disabled { opacity: .5; }
+
+  /* Barre d'onglets en bas (pouce) */
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: var(--surface); border-top: 1px solid var(--trait);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav button { border: 0; border-radius: 0; background: none; padding: 10px 0 8px; font-size: 12px; color: var(--texte-2); }
+  nav button span { display: block; font-size: 20px; }
+  nav button.active { color: var(--accent); }
+
+  /* Bandeau des validations en attente */
+  #bandeau { display: none; background: var(--alerte); color: #0b0b0b; border-radius: 12px; padding: 10px 14px; margin: 0 12px 10px; font-weight: 600; cursor: pointer; }
+
+  /* Chat */
+  #messages { display: flex; flex-direction: column; gap: 8px; min-height: 40vh; }
+  .bulle { max-width: 85%; padding: 9px 13px; border-radius: 16px; white-space: pre-wrap; word-wrap: break-word; }
+  .bulle.toi { align-self: flex-end; background: var(--bulle-toi); color: var(--bulle-toi-texte); border-bottom-right-radius: 4px; }
+  .bulle.agent { align-self: flex-start; background: var(--surface); border: 1px solid var(--trait); border-bottom-left-radius: 4px; }
+  .outil { align-self: flex-start; font-size: 13px; color: var(--texte-2); padding: 0 6px; }
+  #saisie { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); display: flex; gap: 8px; padding: 10px 0; background: var(--fond); }
+  #saisie textarea { flex: 1; font: inherit; resize: none; border-radius: 12px; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); padding: 9px 12px; height: 44px; }
+  .validation { border: 2px solid var(--alerte); }
+  .validation pre { white-space: pre-wrap; word-wrap: break-word; background: var(--fond); border-radius: 8px; padding: 10px; font-size: 13px; max-height: 50vh; overflow: auto; }
+  .validation .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .validation input { flex: 1 1 100%; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); }
+
+  /* Budget : chiffre principal + jauge */
+  .heros { font-size: 48px; font-weight: 600; line-height: 1.1; }
+  .heros small { font-size: 18px; color: var(--texte-2); font-weight: 400; }
+  .jauge { height: 10px; border-radius: 5px; background: var(--accent-piste); overflow: hidden; margin: 12px 0 6px; }
+  .jauge div { height: 100%; border-radius: 5px; background: var(--accent); }
+  .barre { display: grid; grid-template-columns: 9.5em 1fr 4.5em; align-items: center; gap: 8px; font-size: 14px; padding: 4px 0; }
+  .barre .piste { height: 8px; }
+  .barre .piste div { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .barre .valeur { text-align: right; font-variant-numeric: tabular-nums; }
+  .barre .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Veille */
+  .rubrique { font-weight: 700; margin: 16px 4px 8px; }
+  .article .entete { font-size: 13px; color: var(--texte-2); }
+  .article a { color: var(--texte); font-weight: 600; text-decoration: none; display: block; margin: 4px 0; }
+  .article p { margin: 4px 0 8px; font-size: 14px; }
+  .avis button { padding: 4px 12px; }
+  .avis button.choisi { border-color: var(--accent); background: var(--accent-piste); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--trait); vertical-align: top; }
+  th { color: var(--texte-2); font-weight: 600; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-size: 13px; color: var(--texte-2); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nestor</h1>
+  <small id="maj">…</small>
+</header>
+<div id="bandeau" onclick="ouvrir('chat')"></div>
+
+<main>
+  <!-- CHAT -->
+  <section id="chat" class="active">
+    <div class="discret" style="display:flex;justify-content:space-between;align-items:center;margin:4px 4px 10px">
+      <span>Conversation : <b id="nom-fil"></b></span>
+      <button onclick="nouveauFil()">Nouvelle</button>
+    </div>
+    <div id="messages"></div>
+    <div id="validations"></div>
+    <form id="saisie" onsubmit="envoyer(event)">
+      <textarea id="texte" placeholder="Ta demande…" rows="1"></textarea>
+      <button class="principal" id="bouton-envoyer">Envoyer</button>
+    </form>
+  </section>
+
+  <!-- BUDGET -->
+  <section id="budget">
+    <div class="carte">
+      <h2 id="budget-mois">Dépense du mois</h2>
+      <div class="heros" id="depense">–</div>
+      <div class="jauge" role="meter" id="jauge" aria-valuemin="0"><div id="jauge-remplie" style="width:0"></div></div>
+      <div class="discret" id="budget-etat"></div>
+    </div>
+    <div class="carte">
+      <h2>Par agent</h2>
+      <div id="par-agent"></div>
+    </div>
+  </section>
+
+  <!-- VEILLE -->
+  <section id="veille"><div id="articles"></div></section>
+
+  <!-- PROJET -->
+  <section id="projet">
+    <div class="carte">
+      <h2>Banc d'essai (tests avant / après)</h2>
+      <table><thead><tr><th>Date</th><th>Mise à jour</th><th>Avant → après</th><th>Verdict</th></tr></thead>
+      <tbody id="banc"></tbody></table>
+    </div>
+    <div class="carte">
+      <h2>Dernières améliorations</h2>
+      <table><tbody id="ameliorations"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-onglet="chat" class="active" onclick="ouvrir('chat')"><span>💬</span>Chat</button>
+  <button data-onglet="budget" onclick="ouvrir('budget')"><span>💶</span>Budget</button>
+  <button data-onglet="veille" onclick="ouvrir('veille')"><span>📰</span>Veille</button>
+  <button data-onglet="projet" onclick="ouvrir('projet')"><span>🛠️</span>Projet</button>
+</nav>
+
+<script>
+// Tout le texte venant de l'agent, des mails ou de la veille est inséré avec
+// textContent (jamais innerHTML) : un contenu piégé ne peut pas devenir du code.
+const $ = (id) => document.getElementById(id);
+const euros = (x) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+let fil = localStorage.getItem("fil") || "web";
+
+function el(balise, attrs = {}, ...enfants) {
+  const e = document.createElement(balise);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const c of enfants) e.append(c instanceof Node ? c : document.createTextNode(c ?? ""));
+  return e;
+}
+
+async function api(methode, chemin, corps) {
+  const r = await fetch(chemin, { method: methode, headers: { "Content-Type": "application/json" },
+                                  body: corps ? JSON.stringify(corps) : undefined });
+  const donnees = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(donnees.detail || r.statusText);
+  return donnees;
+}
+
+function ouvrir(onglet) {
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === onglet));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.onglet === onglet));
+  if (onglet === "chat") window.scrollTo(0, document.body.scrollHeight);
+}
+
+// --- Chat -------------------------------------------------------------------
+function bulle(role, texte) { $("messages").append(el("div", { class: "bulle " + role }, texte)); }
+
+function afficherEvenements(evts) {
+  for (const e of evts) {
+    if (e.type === "texte") bulle("agent", e.texte);
+    else if (e.type === "outil" && e.nom === "task")
+      $("messages").append(el("div", { class: "outil" }, `🔧 délégué à « ${e.args.subagent_type} »`));
+    else if (e.type === "erreur") bulle("agent", e.texte);
+  }
+}
+
+function apercu(action) {
+  const a = action.args || {};
+  if (action.name === "envoyer_mail")
+    return `✉️ Envoyer un mail\nÀ : ${(a.destinataires || []).join(", ")}\nObjet : ${a.objet}\n\n${a.texte}`;
+  if (action.name === "write_file") return `📝 Écrire ${a.file_path}\n\n${a.content}`;
+  if (action.name === "edit_file") return `✏️ Modifier ${a.file_path}\n– ${a.old_string}\n+ ${a.new_string}`;
+  return `⚙️ ${action.name}\n` + Object.entries(a).map(([k, v]) => `${k} : ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
+}
+
+function afficherValidations(liste, filDeLaValidation = fil) {
+  const zone = $("validations");
+  zone.replaceChildren();
+  for (const v of liste) {
+    const consigne = el("input", { placeholder: "…ou une consigne pour corriger" });
+    const decider = async (decision) => {
+      zone.querySelectorAll("button").forEach(b => b.disabled = true);
+      const n = v.actions.length;
+      try {
+        const r = await api("POST", `/fils/${encodeURIComponent(filDeLaValidation)}/validations`,
+                            { decisions: { [v.id]: Array(n).fill(decision) } });
+        zone.replaceChildren();
+        afficherEvenements(r.evenements);
+        afficherValidations(r.validations, filDeLaValidation);
+      } catch (err) { bulle("agent", "⚠️ " + err.message); }
+      rafraichir();
+    };
+    zone.append(el("div", { class: "carte validation" },
+      el("b", {}, `⏸️ Validation demandée${filDeLaValidation !== fil ? ` (conversation « ${filDeLaValidation} »)` : ""}`),
+      ...v.actions.map(a => el("pre", {}, apercu(a))),
+      el("div", { class: "actions" },
+        el("button", { class: "principal", onclick: () => decider({ type: "approve" }) }, "✅ Valider"),
+        el("button", { onclick: () => decider(consigne.value.trim()
+            ? { type: "reject", message: "Refusé. Consigne : " + consigne.value.trim() }
+            : { type: "reject", message: "Refusé par l'utilisateur." }) }, "❌ Refuser / corriger"),
+        consigne)));
+  }
+}
+
+async function chargerFil() {
+  $("nom-fil").textContent = fil;
+  const h = await api("GET", `/fils/${encodeURIComponent(fil)}/historique`);
+  $("messages").replaceChildren();
+  h.messages.forEach(m => bulle(m.role, m.texte));
+  afficherValidations(h.validations);
+}
+
+async function envoyer(ev) {
+  ev.preventDefault();
+  const texte = $("texte").value.trim();
+  if (!texte) return;
+  $("texte").value = "";
+  bulle("toi", texte);
+  const attente = el("div", { class: "outil" }, "⏳ Nestor réfléchit…");
+  $("messages").append(attente);
+  $("bouton-envoyer").disabled = true;
+  window.scrollTo(0, document.body.scrollHeight);
+  try {
+    const r = await api("POST", `/fils/${encodeURIComponent(fil)}/messages`, { texte });
+    attente.remove();
+    afficherEvenements(r.evenements);
+    afficherValidations(r.validations);
+  } catch (err) { attente.textContent = "⚠️ " + err.message; }
+  $("bouton-envoyer").disabled = false;
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+function nouveauFil() {
+  fil = "web-" + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  localStorage.setItem("fil", fil);
+  chargerFil();
+}
+
+// --- Tableau de bord ------------------------------------------------------------
+const VERDICTS = { "adoptable": "✅ adoptable", "régression": "❌ régression", "échec": "⚠️ échec" };
+const RUBRIQUES = { "cybersécurité": "🛡️ Cybersécurité", "systèmes agentiques": "🤖 Systèmes agentiques", "IA en général": "🧠 IA en général" };
+
+function afficherBudget(b) {
+  const part = b.depense / b.plafond;
+  $("budget-mois").textContent = `Dépense de ${b.mois}`;
+  $("depense").replaceChildren(euros(b.depense), el("small", {}, ` / ${euros(b.plafond)}`));
+  const remplie = $("jauge-remplie");
+  remplie.style.width = Math.min(100, part * 100) + "%";
+  remplie.style.background = part >= 1 ? "var(--critique)" : part >= b.alerte ? "var(--alerte)" : "var(--accent)";
+  $("jauge").setAttribute("aria-valuenow", b.depense.toFixed(2));
+  $("jauge").setAttribute("aria-valuemax", b.plafond);
+  $("budget-etat").textContent = part >= 1 ? "⛔ Plafond atteint : les appels sont bloqués."
+    : part >= b.alerte ? `⚠️ Alerte : plus de ${b.alerte * 100} % du budget.`
+    : `✓ ${(part * 100).toFixed(1)} % utilisé, ${euros(b.plafond - b.depense)} restants.`;
+  const max = Math.max(...b.par_agent.map(a => a.eur), 0.0001);
+  $("par-agent").replaceChildren(...b.par_agent.map(a =>
+    el("div", { class: "barre", title: `${a.agent} : ${euros(a.eur)}` },
+      el("span", { class: "nom" }, a.agent),
+      el("div", { class: "piste" }, Object.assign(el("div"), { style: `width:${a.eur / max * 100}%` })),
+      el("span", { class: "valeur" }, euros(a.eur)))));
+}
+
+function afficherVeille(articles) {
+  const zone = $("articles");
+  zone.replaceChildren();
+  if (!articles.length) { zone.append(el("div", { class: "carte discret" }, "Pas encore de veille.")); return; }
+  for (const theme of Object.keys(RUBRIQUES)) {
+    const liste = articles.filter(a => a.theme === theme);
+    if (!liste.length) continue;
+    zone.append(el("div", { class: "rubrique" }, `${RUBRIQUES[theme]} (${liste.length})`));
+    for (const a of liste) {
+      const lienSur = /^https?:\/\//.test(a.lien) ? a.lien : "#";
+      const boutons = [1, -1].map(valeur => el("button", {
+        class: a.avis === valeur ? "choisi" : "",
+        onclick: async (ev) => {
+          await api("POST", `/veille/${a.id}/avis`, { avis: valeur });
+          a.avis = valeur;
+          ev.target.parentElement.querySelectorAll("button").forEach((b, i) => b.classList.toggle("choisi", [1, -1][i] === valeur));
+        } }, valeur > 0 ? "👍" : "👎"));
+      zone.append(el("div", { class: "carte article" },
+        el("div", { class: "entete" }, `${a.note}/10 · ${a.source}`),
+        el("a", { href: lienSur, target: "_blank", rel: "noopener noreferrer" }, a.titre),
+        el("p", {}, a.resume || ""),
+        el("div", { class: "avis" }, ...boutons)));
+    }
+  }
+}
+
+function afficherProjet(t) {
+  $("banc").replaceChildren(...(t.banc.length ? t.banc.map(b => el("tr", {},
+      el("td", { class: "num" }, b.date.slice(0, 10)), el("td", {}, el("code", {}, b.mises_a_jour)),
+      el("td", { class: "num" }, `${b.avant ?? "–"} → ${b.apres ?? "–"} / ${b.total ?? "–"}`),
+      el("td", {}, VERDICTS[b.verdict] || b.verdict)))
+    : [el("tr", {}, el("td", { colspan: 4, class: "discret" }, "Aucun essai pour l'instant."))]));
+  $("ameliorations").replaceChildren(...t.ameliorations.map(c => el("tr", {},
+      el("td", { class: "num discret" }, c.date), el("td", {}, c.titre))));
+}
+
+async function rafraichir() {
+  try {
+    const t = await api("GET", "/tableau");
+    afficherBudget(t.budget);
+    afficherVeille(t.veille);
+    afficherProjet(t);
+    const autres = t.validations.filter(v => v.thread_id !== fil);
+    $("bandeau").style.display = t.validations.length ? "block" : "none";
+    $("bandeau").textContent = `⏸️ ${t.validations.length} validation(s) en attente — toucher pour voir`;
+    // Les validations d'autres conversations (Telegram, terminal) s'affichent aussi ici.
+    if (autres.length && !$("validations").children.length) afficherValidations([autres[0]], autres[0].thread_id);
+    $("maj").textContent = "à jour " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  } catch (err) { $("maj").textContent = "⚠️ service injoignable"; }
+}
+
+$("texte").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) envoyer(e); });
+chargerFil();
+rafraichir();
+// #budget, #veille… dans l'adresse : ouvre directement cet onglet (pratique en favori).
+if (["chat", "budget", "veille", "projet"].includes(location.hash.slice(1))) ouvrir(location.hash.slice(1));
+setInterval(rafraichir, 60000);
+</script>
+</body>
+</html>

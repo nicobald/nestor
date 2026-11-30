@@ -18,7 +18,10 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+import subprocess
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.store.sqlite import SqliteStore
 from langgraph.types import Command
@@ -26,6 +29,7 @@ from pydantic import BaseModel
 
 import couts
 import playbook
+import veille
 from orchestrateur import construire_agent
 
 # --- Déménagement unique de l'ancienne base (dossier du projet, disque Windows) ---
@@ -205,3 +209,60 @@ def voir_playbook():
 @app.get("/cout")
 def cout():
     return {"texte": couts.bilan(), "depense_eur": couts.COMPTEUR.depense_mois_eur(), "budget_eur": couts.BUDGET_EUR}
+
+
+# --- Étape 6 : le dashboard (page web, accessible depuis l'iPhone via Tailscale) ---
+
+@app.get("/")
+def page():
+    return FileResponse("web/index.html")
+
+
+@app.get("/tableau")
+def tableau():
+    """Tout ce que le dashboard affiche, en un seul appel."""
+    mois = datetime.now().strftime("%Y-%m")
+    db = couts.COMPTEUR.db()
+    par_agent = db.execute("""SELECT agent, SUM(cout_usd) FROM couts WHERE mois = ?
+                              GROUP BY agent ORDER BY SUM(cout_usd) DESC""", (mois,)).fetchall()
+    c = veille.db()
+    articles = c.execute("""SELECT id, source, titre, lien, note, theme, resume, avis FROM veille
+                            WHERE envoye = 1 AND note IS NOT NULL ORDER BY collecte DESC, note DESC LIMIT 15""").fetchall()
+    banc = db.execute("SELECT * FROM banc ORDER BY date DESC LIMIT 5").fetchall() \
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'banc'").fetchone() else []
+    log = subprocess.run(["git", "log", "-8", "--format=%h|%ad|%s", "--date=short"],
+                         capture_output=True, text=True).stdout.splitlines()
+    return {
+        "budget": {"depense": couts.COMPTEUR.depense_mois_eur(), "plafond": couts.BUDGET_EUR,
+                   "alerte": couts.SEUIL_ALERTE, "mois": mois,
+                   "par_agent": [{"agent": a, "eur": u * couts.TAUX_USD_EUR} for a, u in par_agent]},
+        "veille": [dict(zip(["id", "source", "titre", "lien", "note", "theme", "resume", "avis"], a)) for a in articles],
+        "banc": [dict(zip(["date", "mises_a_jour", "avant", "apres", "total", "cout", "verdict"], b)) for b in banc],
+        "ameliorations": [dict(zip(["hash", "date", "titre"], l.split("|", 2))) for l in log],
+        "validations": toutes_les_validations(),
+    }
+
+
+@app.get("/fils/{thread_id}/historique")
+def historique(thread_id: str):
+    """Les messages lisibles d'une conversation (toi / l'agent), pour le chat de la page."""
+    valeurs = agent.get_state(config_de(thread_id)).values or {}
+    sortie = []
+    for m in valeurs.get("messages", []):
+        if m.type == "human":
+            sortie.append({"role": "toi", "texte": "\n".join(_texte(m.content))})
+        elif m.type == "ai":
+            texte = "\n".join(t for t in _texte(m.content) if t)
+            if texte:
+                sortie.append({"role": "agent", "texte": texte})
+    return {"messages": sortie[-40:], "validations": en_attente(thread_id)}
+
+
+class AvisVeille(BaseModel):
+    avis: int   # +1 ou -1
+
+
+@app.post("/veille/{id_article}/avis")
+def avis_veille(id_article: int, corps: AvisVeille):
+    veille.noter(id_article, 1 if corps.avis > 0 else -1)
+    return {"ok": True}

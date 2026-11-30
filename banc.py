@@ -123,6 +123,18 @@ def bilan(mises_a_jour: list[str], avant: dict, apres: dict) -> str:
     return "\n".join(lignes)
 
 
+def enregistrer(mises_a_jour: list[str], avant: dict, apres: dict) -> None:
+    """Garde l'essai dans la table `banc` (pour le dashboard)."""
+    c = COMPTEUR.db()
+    c.execute("""CREATE TABLE IF NOT EXISTS banc (date TEXT, mises_a_jour TEXT, score_avant INTEGER,
+                 score_apres INTEGER, total INTEGER, cout_eur REAL, verdict TEXT)""")
+    ok = avant["ok"] and apres["ok"]
+    verdict = ("adoptable" if apres["score"] >= avant["score"] else "régression") if ok else "échec"
+    c.execute("INSERT INTO banc VALUES (?, ?, ?, ?, ?, ?, ?)",
+              (datetime.now().isoformat(timespec="minutes"), " ".join(mises_a_jour), avant["score"],
+               apres["score"], apres["total"] or avant["total"], avant["cout"] + apres["cout"], verdict))
+
+
 def main() -> None:
     mises_a_jour = sys.argv[1:]
     if not mises_a_jour:
@@ -141,6 +153,7 @@ def main() -> None:
         r["cout"] = rapatrier_couts(r)
     texte = bilan(mises_a_jour, avant, apres)
     print("\n" + texte)
+    enregistrer(mises_a_jour, avant, apres)
     from telegram_bot import envoyer
     envoyer(texte)
 
