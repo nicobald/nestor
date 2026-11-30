@@ -17,6 +17,7 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from docker_sandbox import DockerSandbox
 from documents_agent import documents
+import playbook
 
 load_dotenv()
 
@@ -44,6 +45,9 @@ Transmets sa réponse sans y ajouter tes propres connaissances. Garde ses citati
 
 ## Mémoire long terme
 Le fichier /memories/AGENTS.md est le seul relu au début de chaque conversation. Écris-y, et nulle part ailleurs, ce que tu dois retenir sur l'utilisateur : préférences, langages, projets, contraintes. Quand l'utilisateur te donne une information durable sur lui, mets le fichier à jour sans effacer l'existant. N'y mets pas de contenu temporaire ni de résultats de tâches.
+
+## Playbook
+Le fichier /memories/PLAYBOOK.md contient des leçons tirées des avis de l'utilisateur sur tes réponses passées. Applique-les. Ne le modifie jamais toi-même : il est mis à jour automatiquement.
 
 ## Finalisation
 Après une délégation, termine toujours par une réponse rédigée pour l'utilisateur qui résume fidèlement le résultat du sous-agent. Ne laisse jamais une réponse vide.
@@ -114,6 +118,7 @@ recherche = {
 
 def construire_agent(checkpointer, store, system_prompt: str = PROMPT_ORCHESTRATEUR):
     """Fabrique l'orchestrateur. Le prompt est un paramètre : GEPA en essaie d'autres."""
+    playbook.initialiser(store)
     # Aiguillage : /memories/... → le store ; tout le reste → Docker.
     backend = CompositeBackend(
         default=DockerSandbox(WORKSPACE),
@@ -124,7 +129,9 @@ def construire_agent(checkpointer, store, system_prompt: str = PROMPT_ORCHESTRAT
         system_prompt=system_prompt,
         backend=backend,
         store=store,
-        memory=["/memories/AGENTS.md"],  # lu au début de chaque conversation
+        # Lus au début de chaque conversation. Le playbook (ACE) en dernier :
+        # la fin du prompt est mieux suivie que le milieu (Lost in the Middle).
+        memory=["/memories/AGENTS.md", "/memories/PLAYBOOK.md"],
         checkpointer=checkpointer,  # obligatoire : il garde l'état pendant la pause
         # Les outils qui MODIFIENT quelque chose demandent ta validation.
         # Les outils de lecture (ls, read_file, glob, grep) restent libres.

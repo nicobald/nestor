@@ -5,6 +5,11 @@ L'agent lui-même (sous-agents, outils, prompt) est construit dans orchestrateur
 Usage :
     uv run python agent.py              # conversation "principal"
     uv run python agent.py autre-sujet  # une autre conversation, séparée
+
+Commandes ACE (playbook.py), après une réponse de l'agent :
+    /bon [phrase]       la réponse était bonne (la phrase dit pourquoi)
+    /mauvais phrase     la réponse était mauvaise : dis ce qui n'allait pas
+    /playbook           affiche le playbook
 """
 
 import sqlite3
@@ -14,6 +19,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.store.sqlite import SqliteStore
 from langgraph.types import Command
 
+import playbook
 from orchestrateur import WORKSPACE, construire_agent
 
 # --- La mémoire (morceau 3) --------------------------------------------------
@@ -111,6 +117,37 @@ def executer(entree) -> None:
         entree = Command(resume=reponses)
 
 
+def valider_operation(description: str) -> bool:
+    print(f"\n📝 Le curateur propose : {description}")
+    return input("   Ajouter au playbook ? [o]ui / [n]on : ").strip().lower() in {"o", "oui", "y", "yes", ""}
+
+
+def donner_avis(demande: str) -> None:
+    """/bon ou /mauvais : réflecteur → curateur → ta validation → playbook."""
+    commande, _, avis = demande.partition(" ")
+    positif = commande == "/bon"
+    if not positif and not avis.strip():
+        print("   Dis ce qui n'allait pas : /mauvais <ta phrase>")
+        return
+    etat = agent.get_state(config).values
+    messages = etat.get("messages", [])
+    if not messages:
+        print("   Rien à juger : pose d'abord une question.")
+        return
+    # Un seul avis par échange : sinon le même échange compterait deux fois.
+    # L'échange est repéré par l'id de son dernier message, gardé dans le store.
+    if store.get(("avis",), messages[-1].id):
+        print("   Tu as déjà donné ton avis sur cet échange.")
+        return
+    print("   🔍 Le réflecteur relit l'échange…")
+    reflexion = playbook.apprendre(store, messages, avis.strip(), positif, valider_operation,
+                                   vus=playbook.ids_vus(etat))
+    store.put(("avis",), messages[-1].id, {"positif": positif, "avis": avis.strip()})
+    print(f"   Diagnostic : {reflexion.diagnostic}")
+    print(f"   📘 Playbook : {len(playbook.lire(store))}/{playbook.TAILLE_MAX} lignes "
+          "(pris en compte à la prochaine conversation).")
+
+
 etat = agent.get_state(config)
 deja = len(etat.values.get("messages", [])) if etat.values else 0
 print(f"↩️  Reprise du thread '{thread_id}' ({deja} messages)." if deja
@@ -131,7 +168,11 @@ while True:
         break
     if demande.lower() in {"quit", "exit", "q"}:
         break
-    if demande:
+    if demande.startswith(("/bon", "/mauvais")):
+        donner_avis(demande)
+    elif demande == "/playbook":
+        print(playbook.formater(playbook.lire(store)))
+    elif demande:
         executer({"messages": [{"role": "user", "content": demande}]})
 
 connexion.close()
