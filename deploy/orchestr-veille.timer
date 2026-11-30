@@ -1,0 +1,11 @@
+# Chaque dimanche à 18 h. Persistent=true : si le PC était éteint à 18 h,
+# la veille part dès le démarrage suivant (au lieu d'être sautée).
+[Unit]
+Description=Veille hebdomadaire, le dimanche à 18 h
+
+[Timer]
+OnCalendar=Sun *-*-* 18:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

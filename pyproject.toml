@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "deepagents>=0.7.43",
     "fastapi>=0.165.0",
+    "feedparser>=6.0.14",
     "gepa>=0.1.4",
     "langchain-anthropic>=1.7.13",
     "langchain-mcp-adapters>=0.3.2",

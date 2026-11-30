@@ -1,0 +1,19 @@
+# La veille hebdo (étape 4) : lancée par orchestr-veille.timer, pas au démarrage.
+# Installation (une fois), avec le .timer :
+#   sudo cp deploy/orchestr-veille.service deploy/orchestr-veille.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now orchestr-veille.timer
+# Lancer tout de suite : sudo systemctl start orchestr-veille
+# Journaux : journalctl -u orchestr-veille
+
+[Unit]
+Description=Orchestrateur — veille hebdomadaire
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nico
+WorkingDirectory=/mnt/c/Users/Doudou/Documents/orchestr
+ExecStart=/home/nico/.local/bin/uv run python veille.py
+Environment=PYTHONUNBUFFERED=1

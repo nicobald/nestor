@@ -19,6 +19,7 @@ Dans Telegram :
     /mauvais phrase → elle était mauvaise : dis ce qui n'allait pas
                       (puis ✅/❌ sur chaque proposition du curateur)
     boutons ✅ / ❌  → valider ou refuser une action
+    boutons 👍 / 👎  → ton avis sur un article de la veille (affine le tri)
     un message pendant qu'une validation attend → refus + consigne pour l'agent
 """
 
@@ -31,6 +32,8 @@ from pathlib import Path
 
 import httpx
 from dotenv import dotenv_values
+
+import veille
 
 config = dotenv_values(".env")
 TELEGRAM = f"https://api.telegram.org/bot{config['TELEGRAM_TOKEN'].strip()}"
@@ -197,8 +200,13 @@ def choisir_proposition(choix: str, reste: str) -> None:
 def traiter_bouton(bouton: dict) -> None:
     choix, _, reste = bouton["data"].partition(":")
     tg("answerCallbackQuery", callback_query_id=bouton["id"])   # arrête le sablier du bouton
-    # On retire les boutons du message pour ne pas pouvoir appuyer deux fois.
     msg = bouton["message"]
+    if choix in {"v+", "v-"}:                 # avis sur un article de la veille
+        veille.noter(int(reste), 1 if choix == "v+" else -1)
+        tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"],
+           text=msg["text"] + ("\n\n→ 👍" if choix == "v+" else "\n\n→ 👎"))
+        return
+    # On retire les boutons du message pour ne pas pouvoir appuyer deux fois.
     oui = choix in {"o", "po"}
     if choix in {"o", "n"}:
         etiquette = "→ ✅ validé" if oui else "→ ❌ refusé"
