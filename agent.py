@@ -10,6 +10,7 @@ Commandes ACE (playbook.py), après une réponse de l'agent :
     /bon [phrase]       la réponse était bonne (la phrase dit pourquoi)
     /mauvais phrase     la réponse était mauvaise : dis ce qui n'allait pas
     /playbook           affiche le playbook
+    /cout               dépense du mois (budget : couts.py)
 """
 
 import sqlite3
@@ -19,6 +20,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.store.sqlite import SqliteStore
 from langgraph.types import Command
 
+import couts
 import playbook
 from orchestrateur import WORKSPACE, construire_agent
 
@@ -163,6 +165,17 @@ if etat.interrupts:
     print("⚠️  Une validation était en attente avant l'arrêt :")
     executer(Command(resume={i.id: demander_decisions(i.value) for i in etat.interrupts}))
 
+def traiter(demande: str) -> None:
+    if demande.startswith(("/bon", "/mauvais")):
+        donner_avis(demande)
+    elif demande == "/playbook":
+        print(playbook.formater(playbook.lire(store)))
+    elif demande == "/cout":
+        print(couts.bilan())
+    elif demande:
+        executer({"messages": [{"role": "user", "content": demande}]})
+
+
 while True:
     try:
         demande = input("toi > ").strip()
@@ -170,12 +183,11 @@ while True:
         break
     if demande.lower() in {"quit", "exit", "q"}:
         break
-    if demande.startswith(("/bon", "/mauvais")):
-        donner_avis(demande)
-    elif demande == "/playbook":
-        print(playbook.formater(playbook.lire(store)))
-    elif demande:
-        executer({"messages": [{"role": "user", "content": demande}]})
+    try:
+        traiter(demande)
+    except couts.BudgetDepasse as e:
+        # Le compteur a refusé l'appel AVANT qu'il parte : rien n'a été facturé.
+        print(f"\n⛔ {e}\n")
 
 connexion.close()
 connexion_store.close()

@@ -13,7 +13,7 @@ import sys
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain.chat_models import init_chat_model
+from couts import modele
 from langsmith import Client
 from pydantic import BaseModel, Field
 
@@ -60,7 +60,7 @@ if not client.has_dataset(dataset_name=NOM_DATASET):
 
 # --- 2. La cible : le sous-agent documents, seul -----------------------------
 agent_documents = create_agent(
-    model=MODELE_DOCUMENTS, tools=[chercher_documents], system_prompt=PROMPT_DOCUMENTS
+    model=modele(MODELE_DOCUMENTS), tools=[chercher_documents], system_prompt=PROMPT_DOCUMENTS
 )
 
 
@@ -79,7 +79,7 @@ class Verdict(BaseModel):
     explication: str = Field(description="Une ou deux phrases en français")
 
 
-juge = init_chat_model("anthropic:claude-sonnet-5-5").with_structured_output(Verdict, method="json_schema")
+juge = modele("anthropic:claude-sonnet-5-5", "eval-juge").with_structured_output(Verdict, method="json_schema")
 
 
 def juger(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:

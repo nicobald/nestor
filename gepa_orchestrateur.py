@@ -19,7 +19,7 @@ from pathlib import Path
 
 from gepa import optimize
 from gepa.core.adapter import EvaluationBatch
-from langchain.chat_models import init_chat_model
+from couts import modele
 
 from eval_orchestrateur import TACHES, evaluer
 from orchestrateur import PROMPT_ORCHESTRATEUR
@@ -65,7 +65,7 @@ class Adaptateur:
 
 
 # --- Le réflecteur : Sonnet, qui réécrit le prompt -----------------------------
-sonnet = init_chat_model("anthropic:claude-sonnet-5-5", max_tokens=4000)
+sonnet = modele("anthropic:claude-sonnet-5-5", "gepa-reflecteur", max_tokens=4000)
 
 
 def reflecteur(prompt) -> str:

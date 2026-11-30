@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from langchain.agents.middleware import TodoListMiddleware
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
+from couts import modele
 from docker_sandbox import DockerSandbox
 from documents_agent import documents
 import playbook
@@ -87,7 +88,7 @@ automatisation = {
     "name": "automatisation",
     "description": "Agit sur GitHub : lister, lire, créer ou commenter des issues du dépôt nicobald/test_agent.",
     "system_prompt": "Tu gères les issues GitHub du dépôt nicobald/test_agent. Réponds en français, brièvement.",
-    "model": "anthropic:claude-haiku-5-5",
+    "model": modele("anthropic:claude-haiku-5-5"),
     "tools": outils_github,
     "interrupt_on": validation_github,
 }
@@ -100,7 +101,7 @@ code = {
         "execute, lis les erreurs, corrige, relance jusqu'à ce que tout passe. "
         "Réponds en français, brièvement."
     ),
-    "model": "anthropic:claude-sonnet-5-5",
+    "model": modele("anthropic:claude-sonnet-5-5"),
     "interrupt_on": {"execute": True, "write_file": True, "edit_file": True},
 }
 
@@ -111,7 +112,7 @@ recherche = {
         "Tu es un chercheur. Fais 2 à 4 recherches, puis rends une synthèse courte "
         "en français. Cite toujours tes sources avec leurs liens."
     ),
-    "model": "anthropic:claude-haiku-5-5",
+    "model": modele("anthropic:claude-haiku-5-5"),
     "tools": [{"type": "web_search_20260318", "name": "web_search", "max_uses": 10}],
 }
 
@@ -125,7 +126,7 @@ def construire_agent(checkpointer, store, system_prompt: str = PROMPT_ORCHESTRAT
         routes={"/memories/": StoreBackend(namespace=lambda rt: ("memoires",), store=store)},
     )
     return create_deep_agent(
-        model="anthropic:claude-sonnet-5-5",
+        model=modele("anthropic:claude-sonnet-5-5"),  # modele() : compteur de coût attaché
         system_prompt=system_prompt,
         backend=backend,
         store=store,

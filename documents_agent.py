@@ -10,6 +10,8 @@ from langchain_core.tools import tool
 from langchain_core.vectorstores import InMemoryVectorStore
 from langchain_ollama import OllamaEmbeddings
 
+from couts import modele
+
 MODELE_DOCUMENTS = "anthropic:claude-haiku-5-5"  # avant : "ollama:qwen3:8b" (local)
 
 PROMPT_DOCUMENTS = (
@@ -42,7 +44,7 @@ documents = {
     "name": "documents",
     "description": "Répond aux questions sur les documents PDF de l'utilisateur, en citant la page.",
     "system_prompt": PROMPT_DOCUMENTS,
-    "model": MODELE_DOCUMENTS,
+    "model": modele(MODELE_DOCUMENTS),
     "tools": [chercher_documents],
     "interrupt_on": {"execute": True, "write_file": True, "edit_file": True},
 }

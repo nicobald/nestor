@@ -29,8 +29,9 @@ from dataclasses import dataclass
 from typing import Callable, Literal
 
 from deepagents.backends import StoreBackend
-from langchain.chat_models import init_chat_model
 from pydantic import BaseModel, Field
+
+from couts import modele as creer_modele
 
 TAILLE_MAX = 40            # choix « M » (voir la recherche du 30/11)
 CHEMIN = "/PLAYBOOK.md"    # dans le store ; l'agent le voit comme /memories/PLAYBOOK.md
@@ -197,7 +198,7 @@ Ne te fie qu'à la trace et à l'avis. N'invente pas d'erreur que l'avis ne sign
 
 
 def reflechir(trace: str, avis: str, positif: bool, lignes: list[Ligne]) -> Reflexion:
-    modele = init_chat_model(MODELE).with_structured_output(Reflexion)
+    modele = creer_modele(MODELE, "playbook-reflecteur").with_structured_output(Reflexion)
     return modele.invoke([
         {"role": "system", "content": PROMPT_REFLECTEUR},
         {"role": "user", "content": (
@@ -247,7 +248,7 @@ def a_preciser(reflexion: Reflexion, lignes: list[Ligne]) -> list[Ligne]:
 
 
 def curer(reflexion: Reflexion, lignes: list[Ligne]) -> Curation:
-    modele = init_chat_model(MODELE).with_structured_output(Curation)
+    modele = creer_modele(MODELE, "playbook-curateur").with_structured_output(Curation)
     signalees = "\n".join(f"- [{l.id}] (v{l.version}) {l.texte}" for l in a_preciser(reflexion, lignes))
     return modele.invoke([
         {"role": "system", "content": PROMPT_CURATEUR},
