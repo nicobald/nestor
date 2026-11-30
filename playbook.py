@@ -13,8 +13,14 @@ Garde-fous contre la surcharge :
 - chaque ligne a des compteurs utile / nuisible, alimentés par un barème
   à 5 niveaux (0,2 à 1) selon son rôle dans l'échange ;
 - une ligne nuisible est d'abord PRÉCISÉE (nouvelle version, compteurs à 0) ;
-- ménage automatique : une ligne déjà précisée qui reste plus nuisible
-  qu'utile sort, et au-delà de TAILLE_MAX lignes, la moins utile sort.
+- période d'essai : aucune ligne n'est jugée avant AVIS_MIN avis ;
+- score = (utile − nuisible) / avis : les points nets par avis, donc
+  l'IMPACT moyen. Une leçon à faible impact, même bien notée, laisse sa
+  place à une leçon à fort impact ;
+- ménage automatique : une ligne déjà précisée, jugée, et plus nuisible
+  qu'utile sort ; au-delà de TAILLE_MAX lignes, le plus petit score sort ;
+- le carnet est classé par score : les modèles suivent mieux les
+  premières consignes d'une liste (IFScale).
 """
 
 import json
@@ -37,14 +43,26 @@ MODELE = "anthropic:claude-haiku-5-5"
 class Ligne:
     id: str
     version: int      # 1 à la création, +1 chaque fois qu'on la précise
+    avis: int         # nombre d'étiquettes reçues (depuis la dernière précision)
     utile: float
     nuisible: float
     texte: str
 
+    @property
+    def jugee(self) -> bool:
+        return self.avis >= AVIS_MIN
+
+    @property
+    def score(self) -> float:
+        """Points nets par avis : de −1 (toujours cause principale d'un échec) à +1."""
+        return (self.utile - self.nuisible) / self.avis if self.avis else 0.0
+
+
+AVIS_MIN = 5   # période d'essai : pas de jugement avant 5 avis
 
 # Une ligne du fichier ressemble à :
-# - [p-007] (v2 · utile 1.4 · nuisible 0.2) Écrire un script → déléguer à code.
-MOTIF = re.compile(r"^- \[(p-\d+)\] \(v(\d+) · utile ([\d.]+) · nuisible ([\d.]+)\) (.+)$")
+# - [p-007] (v2 · 5 avis · utile 3.2 · nuisible 0.6) Écrire un script → déléguer à code.
+MOTIF = re.compile(r"^- \[(p-\d+)\] \(v(\d+) · (\d+) avis · utile ([\d.]+) · nuisible ([\d.]+)\) (.+)$")
 
 # Le barème : des MOTS pour le réflecteur (plus régulier qu'un nombre libre),
 # un poids fixe pour le code. Une ligne qui n'a pas joué n'est pas étiquetée (0).
@@ -77,7 +95,7 @@ def analyser(texte: str) -> list[Ligne]:
     for brute in texte.splitlines():
         m = MOTIF.match(brute.strip())
         if m:
-            lignes.append(Ligne(m[1], int(m[2]), float(m[3]), float(m[4]), m[5]))
+            lignes.append(Ligne(m[1], int(m[2]), int(m[3]), float(m[4]), float(m[5]), m[6]))
     return lignes
 
 
@@ -98,7 +116,8 @@ def ids_vus(etat: dict) -> set[str]:
 
 
 def formater(lignes: list[Ligne]) -> str:
-    corps = "\n".join(f"- [{l.id}] (v{l.version} · utile {l.utile:g} · nuisible {l.nuisible:g}) {l.texte}" for l in lignes)
+    corps = "\n".join(f"- [{l.id}] (v{l.version} · {l.avis} avis · utile {l.utile:g} · nuisible {l.nuisible:g}) {l.texte}"
+                       for l in lignes)
     return EN_TETE + "\n" + (corps or "(vide pour l'instant)") + "\n"
 
 
@@ -246,6 +265,7 @@ def appliquer_etiquettes(lignes: list[Ligne], etiquettes: list[Etiquette]) -> No
     par_id = {l.id: l for l in lignes}
     for e in etiquettes:
         if ligne := par_id.get(e.id):
+            ligne.avis += 1
             poids = BAREME[e.niveau]
             if e.effet == "utile":
                 ligne.utile = round(ligne.utile + poids, 2)  # round : 0.2 + 0.4 ≠ 0.6 en virgule flottante
@@ -255,7 +275,7 @@ def appliquer_etiquettes(lignes: list[Ligne], etiquettes: list[Etiquette]) -> No
 
 def appliquer(lignes: list[Ligne], op: Operation) -> list[Ligne]:
     if op.type == "ajouter":
-        return lignes + [Ligne(_nouvel_id(lignes), 1, 0, 0, op.texte)]
+        return lignes + [Ligne(_nouvel_id(lignes), 1, 0, 0, 0, op.texte)]
     visees = [l for l in lignes if l.id in op.ids]
     if not visees:
         return lignes  # id inconnu : on ignore
@@ -265,31 +285,35 @@ def appliquer(lignes: list[Ligne], op: Operation) -> list[Ligne]:
     if op.type == "modifier":
         # Préciser = nouvelle version, on repart de zéro pour voir si elle fait mieux.
         ligne = visees[0]
-        ligne.texte, ligne.version, ligne.utile, ligne.nuisible = op.texte, ligne.version + 1, 0, 0
+        ligne.texte, ligne.version, ligne.avis, ligne.utile, ligne.nuisible = op.texte, ligne.version + 1, 0, 0, 0
         return lignes
     # fusionner : une seule ligne, qui garde l'id de la première et cumule les compteurs
-    fusion = Ligne(visees[0].id, max(l.version for l in visees),
+    fusion = Ligne(visees[0].id, max(l.version for l in visees), sum(l.avis for l in visees),
                    round(sum(l.utile for l in visees), 2), round(sum(l.nuisible for l in visees), 2), op.texte)
     position = lignes.index(visees[0])
     return reste[:position] + [fusion] + reste[position:]
 
 
 def menage(lignes: list[Ligne], proteger: set[str] = frozenset()) -> tuple[list[Ligne], list[Ligne]]:
-    """Retire les lignes nuisibles, puis les moins utiles si on dépasse TAILLE_MAX.
+    """Retire les lignes nuisibles, fait de la place si besoin, et classe le carnet.
 
-    Une ligne en v1 n'est jamais retirée pour nuisance : on la précise d'abord
-    (voir curer). Seule une ligne déjà précisée qui reste nuisible sort.
-    `proteger` : les lignes que tu viens de valider. Elles ont 0 point, elles
-    partiraient tout de suite sans cette protection.
+    - Nuisance : seule une ligne déjà précisée (v2+), jugée (AVIS_MIN avis) et
+      plus nuisible qu'utile sort. Une v1 nuisible est précisée (voir curer).
+    - Place : au-delà de TAILLE_MAX, le plus petit score sort parmi les lignes
+      jugées. Les lignes en essai ne sortent que s'il n'y a plus de ligne jugée.
+    - `proteger` : les lignes que tu viens d'ajouter ou de préciser.
     """
-    retirees = [l for l in lignes if l.version >= 2 and l.nuisible >= 2 and l.nuisible > l.utile]
+    retirees = [l for l in lignes if l.version >= 2 and l.jugee and l.nuisible > l.utile]
     gardees = [l for l in lignes if l not in retirees]
     while len(gardees) > TAILLE_MAX:
-        # La moins utile ; à égalité, la plus ancienne (elle a eu le temps de faire ses preuves).
-        candidates = [l for l in gardees if l.id not in proteger]
-        pire = min(candidates, key=lambda l: (l.utile - l.nuisible, int(l.id[2:])))
+        candidates = [l for l in gardees if l.id not in proteger and l.jugee] \
+            or [l for l in gardees if l.id not in proteger]
+        # Plus petit score ; à égalité, la plus ancienne.
+        pire = min(candidates, key=lambda l: (l.score, int(l.id[2:])))
         gardees.remove(pire)
         retirees.append(pire)
+    # Classement : lignes jugées par score décroissant, puis les lignes en essai.
+    gardees.sort(key=lambda l: (not l.jugee, -l.score if l.jugee else int(l.id[2:])))
     return gardees, retirees
 
 
