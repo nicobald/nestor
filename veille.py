@@ -238,6 +238,31 @@ def trier(c: sqlite3.Connection, ids: list[int]) -> None:
 
 # --- 3. Envoi ------------------------------------------------------------------
 
+class Doublons(BaseModel):
+    groupes: list[list[int]] = Field(
+        description="Groupes de numéros d'articles qui parlent du MÊME événement ou de la même annonce "
+                    "(au moins 2 numéros par groupe). Liste vide s'il n'y a aucun doublon.")
+
+
+def retirer_doublons(candidats: list[tuple]) -> list[tuple]:
+    """Deux sources qui annoncent la même chose (ex. un blog + un site d'actualité) :
+    Haiku regroupe les articles sur le même événement, on garde le mieux noté."""
+    if len(candidats) < 2:
+        return candidats
+    juge = modele("anthropic:claude-haiku-5-5", "veille-doublons").with_structured_output(Doublons)
+    liste = "\n".join(f"{n}. [{a[1]}] {a[2]} — {a[6]}" for n, a in enumerate(candidats))
+    groupes = juge.invoke("Repère les articles qui parlent du même événement (même annonce, même faille, "
+                          "même produit lancé), même si les titres diffèrent. Ne regroupe pas des "
+                          "articles qui traitent seulement du même thème.\n\n" + liste).groupes
+    retires = set()
+    for groupe in groupes:
+        membres = sorted((n for n in groupe if 0 <= n < len(candidats)), key=lambda n: -candidats[n][4])
+        retires.update(membres[1:])      # candidats est trié par note : on garde le 1er
+    for n in sorted(retires):
+        print(f"🔁 Doublon retiré : [{candidats[n][1]}] {candidats[n][2][:70]}")
+    return [a for n, a in enumerate(candidats) if n not in retires]
+
+
 MAX_PAR_SOURCE = {"arXiv": 5}   # arXiv publie des centaines d'articles : sans plafond, il écrase tout
 MAX_AUTRES_SOURCES = 3
 
@@ -251,6 +276,7 @@ def selection(c: sqlite3.Connection, ids: list[int]) -> list[tuple]:
         f"""SELECT id, source, titre, lien, note, theme, resume FROM veille
             WHERE id IN ({','.join('?' * len(ids))}) AND note >= ? AND theme != 'hors sujet'
             ORDER BY note DESC, id""", (*ids, NOTE_MIN)).fetchall()
+    candidats = retirer_doublons(candidats)
     # Tour de rôle entre les thèmes ; dans chaque thème, le meilleur article
     # dont la source n'a pas encore atteint son plafond.
     files = {t: [a for a in candidats if a[5] == t] for t in THEMES}
@@ -266,24 +292,32 @@ def selection(c: sqlite3.Connection, ids: list[int]) -> list[tuple]:
                     par_source[source] = par_source.get(source, 0) + 1
                     choisis.append(article)
                     break
-    return sorted(choisis, key=lambda a: -a[4])
+    # Rangé par rubrique (ordre de THEMES), puis par note.
+    return sorted(choisis, key=lambda a: (THEMES.index(a[5]) if a[5] in THEMES else 99, -a[4]))
+
+
+RUBRIQUES = {"cybersécurité": "🛡️ CYBERSÉCURITÉ", "systèmes agentiques": "🤖 SYSTÈMES AGENTIQUES",
+             "IA en général": "🧠 IA EN GÉNÉRAL"}
 
 
 def envoyer_veille(c: sqlite3.Connection, ids: list[int], afficher_seulement: bool = False) -> None:
     choisis = selection(c, ids)
     entete = (f"📰 Veille de la semaine — {len(ids)} nouveautés lues, {len(choisis)} retenues.\n"
               "👍 / 👎 sous chaque article : tes avis affinent le tri des prochaines semaines.")
-    if afficher_seulement:
-        print("\n" + entete)
-        for _, source, titre, lien, note, theme, resume in choisis:
-            print(f"\n[{note}/10 · {theme}] {source} — {titre}\n{resume}\n{lien}")
-        return
-    from telegram_bot import envoyer   # import ici : le bot importe aussi ce fichier
-    envoyer(entete)
+    if not afficher_seulement:
+        from telegram_bot import envoyer   # import ici : le bot importe aussi ce fichier
+    sortie = print if afficher_seulement else (lambda texte, boutons=None: envoyer(texte, boutons))
+    sortie(entete)
+    rubrique = None
     for id_, source, titre, lien, note, theme, resume in choisis:
-        envoyer(f"[{note}/10 · {theme}] {source}\n{titre}\n\n{resume}\n{lien}",
-                [[{"text": "👍", "callback_data": f"v+:{id_}"}, {"text": "👎", "callback_data": f"v-:{id_}"}]])
-        c.execute("UPDATE veille SET envoye = 1 WHERE id = ?", (id_,))
+        if theme != rubrique:                     # nouveau titre de rubrique
+            rubrique = theme
+            n = sum(1 for a in choisis if a[5] == theme)
+            sortie(f"━━━━━━━━━━\n{RUBRIQUES.get(theme, theme.upper())} ({n})")
+        sortie(f"[{note}/10] {source}\n{titre}\n\n{resume}\n{lien}",
+               [[{"text": "👍", "callback_data": f"v+:{id_}"}, {"text": "👎", "callback_data": f"v-:{id_}"}]])
+        if not afficher_seulement:
+            c.execute("UPDATE veille SET envoye = 1 WHERE id = ?", (id_,))
 
 
 def noter(id_article: int, avis: int) -> None:
