@@ -13,6 +13,7 @@ wheels/
 .env
 *.db
 *.db-*
+*.db.*
 workspace/
 documents/
 documents.vec
