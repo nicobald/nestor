@@ -10,9 +10,11 @@ Les 3 rôles d'ACE (Agentic Context Engineering) :
 
 Garde-fous contre la surcharge :
 - pas d'avis (/bon ou /mauvais) → pas de leçon ;
-- chaque ligne a des compteurs utile / nuisible ;
-- ménage automatique : une ligne plus nuisible qu'utile sort, et au-delà de
-  TAILLE_MAX lignes, la moins utile sort.
+- chaque ligne a des compteurs utile / nuisible, alimentés par un barème
+  à 5 niveaux (0,2 à 1) selon son rôle dans l'échange ;
+- une ligne nuisible est d'abord PRÉCISÉE (nouvelle version, compteurs à 0) ;
+- ménage automatique : une ligne déjà précisée qui reste plus nuisible
+  qu'utile sort, et au-delà de TAILLE_MAX lignes, la moins utile sort.
 """
 
 import json
@@ -34,14 +36,27 @@ MODELE = "anthropic:claude-haiku-5-5"
 @dataclass
 class Ligne:
     id: str
-    utile: int
-    nuisible: int
+    version: int      # 1 à la création, +1 chaque fois qu'on la précise
+    utile: float
+    nuisible: float
     texte: str
 
 
 # Une ligne du fichier ressemble à :
-# - [p-007] (utile 3 · nuisible 0) Écrire un script → déléguer à code.
-MOTIF = re.compile(r"^- \[(p-\d+)\] \(utile (\d+) · nuisible (\d+)\) (.+)$")
+# - [p-007] (v2 · utile 1.4 · nuisible 0.2) Écrire un script → déléguer à code.
+MOTIF = re.compile(r"^- \[(p-\d+)\] \(v(\d+) · utile ([\d.]+) · nuisible ([\d.]+)\) (.+)$")
+
+# Le barème : des MOTS pour le réflecteur (plus régulier qu'un nombre libre),
+# un poids fixe pour le code. Une ligne qui n'a pas joué n'est pas étiquetée (0).
+BAREME = {
+    "cause principale": 1.0,   # sans elle, le résultat aurait été différent
+    "cause importante": 0.8,
+    "a contribué": 0.6,
+    "a un peu joué": 0.4,
+    "a à peine joué": 0.2,
+}
+Niveau = Literal["cause principale", "cause importante", "a contribué", "a un peu joué", "a à peine joué"]
+SEUIL_PRECISER = 0.6   # nuisible à partir de « a contribué » → le curateur doit la préciser
 
 EN_TETE = """\
 # Playbook de l'orchestrateur
@@ -62,7 +77,7 @@ def analyser(texte: str) -> list[Ligne]:
     for brute in texte.splitlines():
         m = MOTIF.match(brute.strip())
         if m:
-            lignes.append(Ligne(m[1], int(m[2]), int(m[3]), m[4]))
+            lignes.append(Ligne(m[1], int(m[2]), float(m[3]), float(m[4]), m[5]))
     return lignes
 
 
@@ -83,7 +98,7 @@ def ids_vus(etat: dict) -> set[str]:
 
 
 def formater(lignes: list[Ligne]) -> str:
-    corps = "\n".join(f"- [{l.id}] (utile {l.utile} · nuisible {l.nuisible}) {l.texte}" for l in lignes)
+    corps = "\n".join(f"- [{l.id}] (v{l.version} · utile {l.utile:g} · nuisible {l.nuisible:g}) {l.texte}" for l in lignes)
     return EN_TETE + "\n" + (corps or "(vide pour l'instant)") + "\n"
 
 
@@ -133,6 +148,7 @@ def trace_dernier_echange(messages: list) -> str:
 class Etiquette(BaseModel):
     id: str = Field(description="Identifiant d'une ligne existante du playbook, ex. p-003.")
     effet: Literal["utile", "nuisible"]
+    niveau: Niveau = Field(description="Le rôle de la ligne dans le résultat, d'après la trace et le commentaire de l'utilisateur.")
 
 
 class Reflexion(BaseModel):
@@ -150,7 +166,13 @@ Tu es le réflecteur d'un système ACE. Un orchestrateur (assistant qui délègu
 Ton travail :
 1. Diagnostic : qu'est-ce qui a marché ou raté, et pourquoi (mauvais sous-agent, consigne floue, réponse inventée, trop longue…).
 2. Leçon : UNE stratégie générale, réutilisable pour d'autres demandes du même genre. Pas une préférence personnelle de l'utilisateur (langage, ton, style) : celles-là sont gérées ailleurs. Si l'avis est positif et que rien de nouveau n'est à retenir, laisse la leçon vide.
-3. Étiquettes : parmi les lignes du playbook que l'orchestrateur avait sous les yeux, celles qui ont vraiment joué dans cet échange. N'étiquette aucune autre ligne.
+3. Étiquettes : parmi les lignes du playbook que l'orchestrateur avait sous les yeux, celles qui ont vraiment joué dans cet échange. N'étiquette aucune autre ligne. Pour chacune, dis si elle a été utile ou nuisible, et choisis son niveau selon ce barème :
+   - cause principale : sans cette ligne, le résultat aurait été différent ;
+   - cause importante : elle a pesé lourd, avec d'autres facteurs ;
+   - a contribué : elle a joué un rôle réel mais partiel ;
+   - a un peu joué : rôle secondaire ;
+   - a à peine joué : elle était pertinente mais n'a presque rien changé.
+   Appuie-toi d'abord sur le commentaire de l'utilisateur : c'est lui qui dit POURQUOI c'était bon ou mauvais.
 
 Ne te fie qu'à la trace et à l'avis. N'invente pas d'erreur que l'avis ne signale pas."""
 
@@ -186,7 +208,9 @@ On te donne le playbook et le diagnostic du réflecteur. Propose au plus 2 petit
 - ajouter : une leçon vraiment nouvelle ;
 - modifier : une ligne existante dit presque la même chose, on la précise ;
 - fusionner : deux lignes ou plus disent la même chose, on les remplace par une seule ;
-- supprimer : une ligne est fausse d'après le diagnostic.
+- supprimer : une ligne déjà précisée (v2 ou plus) reste fausse d'après le diagnostic.
+
+Ligne signalée nuisible : propose d'abord de la PRÉCISER (modifier), en gardant ce qui marchait et en excluant le cas qui a posé problème. Ne la supprime pas si elle est encore en v1.
 
 Règles pour le texte d'une ligne :
 - une seule idée, concrète et actionnable, 25 mots maximum ;
@@ -197,13 +221,21 @@ Règles pour le texte d'une ligne :
 Ne réécris jamais tout le playbook. Si la leçon est vide ou déjà couverte, ne propose rien."""
 
 
+def a_preciser(reflexion: Reflexion, lignes: list[Ligne]) -> list[Ligne]:
+    """Les lignes jugées nuisibles assez fort pour qu'on les retravaille."""
+    ids = {e.id for e in reflexion.etiquettes if e.effet == "nuisible" and BAREME[e.niveau] >= SEUIL_PRECISER}
+    return [l for l in lignes if l.id in ids]
+
+
 def curer(reflexion: Reflexion, lignes: list[Ligne]) -> Curation:
     modele = init_chat_model(MODELE).with_structured_output(Curation)
+    signalees = "\n".join(f"- [{l.id}] (v{l.version}) {l.texte}" for l in a_preciser(reflexion, lignes))
     return modele.invoke([
         {"role": "system", "content": PROMPT_CURATEUR},
         {"role": "user", "content": (
             f"## Playbook actuel\n{formater(lignes)}\n"
-            f"## Diagnostic\n{reflexion.diagnostic}\n\n## Leçon proposée\n{reflexion.lecon or '(aucune)'}"
+            f"## Diagnostic\n{reflexion.diagnostic}\n\n## Leçon proposée\n{reflexion.lecon or '(aucune)'}\n\n"
+            f"## Lignes signalées nuisibles (à préciser en priorité)\n{signalees or '(aucune)'}"
         )},
     ])
 
@@ -214,15 +246,16 @@ def appliquer_etiquettes(lignes: list[Ligne], etiquettes: list[Etiquette]) -> No
     par_id = {l.id: l for l in lignes}
     for e in etiquettes:
         if ligne := par_id.get(e.id):
+            poids = BAREME[e.niveau]
             if e.effet == "utile":
-                ligne.utile += 1
+                ligne.utile = round(ligne.utile + poids, 2)  # round : 0.2 + 0.4 ≠ 0.6 en virgule flottante
             else:
-                ligne.nuisible += 1
+                ligne.nuisible = round(ligne.nuisible + poids, 2)
 
 
 def appliquer(lignes: list[Ligne], op: Operation) -> list[Ligne]:
     if op.type == "ajouter":
-        return lignes + [Ligne(_nouvel_id(lignes), 0, 0, op.texte)]
+        return lignes + [Ligne(_nouvel_id(lignes), 1, 0, 0, op.texte)]
     visees = [l for l in lignes if l.id in op.ids]
     if not visees:
         return lignes  # id inconnu : on ignore
@@ -230,10 +263,13 @@ def appliquer(lignes: list[Ligne], op: Operation) -> list[Ligne]:
     if op.type == "supprimer":
         return reste
     if op.type == "modifier":
-        visees[0].texte = op.texte
+        # Préciser = nouvelle version, on repart de zéro pour voir si elle fait mieux.
+        ligne = visees[0]
+        ligne.texte, ligne.version, ligne.utile, ligne.nuisible = op.texte, ligne.version + 1, 0, 0
         return lignes
     # fusionner : une seule ligne, qui garde l'id de la première et cumule les compteurs
-    fusion = Ligne(visees[0].id, sum(l.utile for l in visees), sum(l.nuisible for l in visees), op.texte)
+    fusion = Ligne(visees[0].id, max(l.version for l in visees),
+                   round(sum(l.utile for l in visees), 2), round(sum(l.nuisible for l in visees), 2), op.texte)
     position = lignes.index(visees[0])
     return reste[:position] + [fusion] + reste[position:]
 
@@ -241,10 +277,12 @@ def appliquer(lignes: list[Ligne], op: Operation) -> list[Ligne]:
 def menage(lignes: list[Ligne], proteger: set[str] = frozenset()) -> tuple[list[Ligne], list[Ligne]]:
     """Retire les lignes nuisibles, puis les moins utiles si on dépasse TAILLE_MAX.
 
+    Une ligne en v1 n'est jamais retirée pour nuisance : on la précise d'abord
+    (voir curer). Seule une ligne déjà précisée qui reste nuisible sort.
     `proteger` : les lignes que tu viens de valider. Elles ont 0 point, elles
     partiraient tout de suite sans cette protection.
     """
-    retirees = [l for l in lignes if l.nuisible >= 2 and l.nuisible > l.utile]
+    retirees = [l for l in lignes if l.version >= 2 and l.nuisible >= 2 and l.nuisible > l.utile]
     gardees = [l for l in lignes if l not in retirees]
     while len(gardees) > TAILLE_MAX:
         # La moins utile ; à égalité, la plus ancienne (elle a eu le temps de faire ses preuves).
@@ -275,11 +313,13 @@ def apprendre(store, messages: list, avis: str, positif: bool,
     reflexion = reflechir(trace_dernier_echange(messages), avis, positif, [l for l in lignes if l.id in vus])
     # …et on revérifie quand même : un modèle peut inventer un id.
     appliquer_etiquettes(lignes, [e for e in reflexion.etiquettes if e.id in vus])
-    avant = {l.id for l in lignes}
+    touchees = set()  # lignes ajoutées ou précisées à l'instant : protégées du ménage
     for op in curer(reflexion, lignes).operations:
         if valider(decrire(op, lignes)):
+            avant = {l.id for l in lignes}
             lignes = appliquer(lignes, op)
-    lignes, retirees = menage(lignes, proteger={l.id for l in lignes} - avant)
+            touchees |= ({l.id for l in lignes} - avant) | set(op.ids[:1])
+    lignes, retirees = menage(lignes, proteger=touchees)
     for l in retirees:
         print(f"   🧹 retirée : [{l.id}] {l.texte}")
     ecrire(store, lignes)

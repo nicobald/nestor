@@ -119,7 +119,7 @@ def executer(entree) -> None:
 
 def valider_operation(description: str) -> bool:
     print(f"\n📝 Le curateur propose : {description}")
-    return input("   Ajouter au playbook ? [o]ui / [n]on : ").strip().lower() in {"o", "oui", "y", "yes", ""}
+    return input("   Appliquer au playbook ? [o]ui / [n]on : ").strip().lower() in {"o", "oui", "y", "yes", ""}
 
 
 def donner_avis(demande: str) -> None:
@@ -144,6 +144,8 @@ def donner_avis(demande: str) -> None:
                                    vus=playbook.ids_vus(etat))
     store.put(("avis",), messages[-1].id, {"positif": positif, "avis": avis.strip()})
     print(f"   Diagnostic : {reflexion.diagnostic}")
+    for e in reflexion.etiquettes:
+        print(f"   🏷️  [{e.id}] {e.effet}, {e.niveau} ({playbook.BAREME[e.niveau]:g})")
     print(f"   📘 Playbook : {len(playbook.lire(store))}/{playbook.TAILLE_MAX} lignes "
           "(pris en compte à la prochaine conversation).")
 
