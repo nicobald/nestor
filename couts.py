@@ -6,7 +6,7 @@ automatiquement autour de CHAQUE appel du modèle.
 - avant l'appel (on_chat_model_start) : si le budget du mois est atteint, on
   lève BudgetDepasse → l'appel n'a pas lieu, donc rien n'est facturé ;
 - après l'appel (on_llm_end) : on lit les tokens consommés, on calcule le
-  prix, on l'enregistre dans la table `couts` d'agent.db.
+  prix, on l'enregistre dans la table `couts` de la base (CHEMIN_DB).
 
 C'est une ESTIMATION à partir des prix publics : la facture qui fait foi reste
 celle de la console Anthropic.
@@ -15,9 +15,11 @@ Usage :
     uv run python couts.py       # bilan du mois
 """
 
+import os
 import sqlite3
 import threading
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID
 
 from langchain.chat_models import init_chat_model
@@ -25,6 +27,15 @@ from langchain_core.callbacks import BaseCallbackHandler
 from dotenv import load_dotenv
 
 load_dotenv()  # la clé API est dans .env ; couts.py doit marcher même importé seul
+
+# La base du projet (conversations, mémoire, coûts…). Elle est sur le disque
+# LINUX et pas dans le dossier du projet (disque Windows, /mnt/c) : à travers
+# la passerelle /mnt/c, SQLite ne voit pas les autres programmes qui ont la
+# base ouverte, et le premier qui la ferme supprime le journal (-wal) encore
+# utilisé par le service → écritures perdues. Sur le disque Linux, les verrous
+# marchent : plusieurs programmes peuvent l'ouvrir en même temps.
+CHEMIN_DB = Path(os.environ.get("ORCHESTR_DB", Path.home() / ".local/share/orchestr/agent.db"))
+CHEMIN_DB.parent.mkdir(parents=True, exist_ok=True)
 
 BUDGET_EUR = 100.0      # plafond mensuel (crédits API du forfait Max)
 SEUIL_ALERTE = 0.8      # alerte à 80 %
@@ -70,7 +81,7 @@ def prix_appel(modele: str, usage: dict, recherches: int) -> float:
 class Compteur(BaseCallbackHandler):
     raise_error = True  # sans ça, LangChain avalerait BudgetDepasse et l'appel aurait lieu
 
-    def __init__(self, chemin_db: str = "agent.db"):
+    def __init__(self, chemin_db: Path = CHEMIN_DB):
         self.chemin_db = chemin_db
         self.verrou = threading.Lock()  # les sous-agents peuvent appeler en parallèle
         self.agents: dict[UUID, str] = {}

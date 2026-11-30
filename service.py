@@ -8,14 +8,15 @@ Il est lancé par systemd (deploy/orchestr.service) au démarrage de WSL, et
 relancé s'il plante. À la main :
     uv run uvicorn service:app --host 127.0.0.1 --port 8765
 
-Les validations en attente sont dans agent.db (checkpointer) : elles
-survivent à un redémarrage du PC.
+Les validations en attente sont dans la base (couts.CHEMIN_DB, sur le disque
+Linux) : elles survivent à un redémarrage du PC.
 """
 
 import sqlite3
 import threading
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -27,10 +28,22 @@ import couts
 import playbook
 from orchestrateur import construire_agent
 
+# --- Déménagement unique de l'ancienne base (dossier du projet, disque Windows) ---
+# Le service est le seul à l'ouvrir à ce moment-là : la copie est sûre.
+ANCIENNE_DB = Path("agent.db")
+if ANCIENNE_DB.exists() and not couts.CHEMIN_DB.exists():
+    ancienne = sqlite3.connect(ANCIENNE_DB)
+    nouvelle = sqlite3.connect(couts.CHEMIN_DB)
+    ancienne.backup(nouvelle)   # copie cohérente, brouillon (-wal) compris
+    nouvelle.close()
+    ancienne.close()
+    ANCIENNE_DB.rename("agent.db.avant-deplacement")   # gardée en secours, plus utilisée
+    print(f"📦 Base déplacée vers {couts.CHEMIN_DB}", flush=True)
+
 # --- Le même agent que dans l'ancien agent.py --------------------------------
-connexion = sqlite3.connect("agent.db", check_same_thread=False)
+connexion = sqlite3.connect(couts.CHEMIN_DB, check_same_thread=False)
 checkpointer = SqliteSaver(connexion)
-connexion_store = sqlite3.connect("agent.db", check_same_thread=False, isolation_level=None)
+connexion_store = sqlite3.connect(couts.CHEMIN_DB, check_same_thread=False, isolation_level=None)
 store = SqliteStore(connexion_store)
 store.setup()
 agent = construire_agent(checkpointer, store)
