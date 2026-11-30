@@ -80,3 +80,44 @@ class DockerSandbox(BaseSandbox):
             else:
                 reponses.append(FileDownloadResponse(path=chemin, content=r.stdout))
         return reponses
+
+
+class SandboxDuBanc(DockerSandbox):
+    """Variante pour le banc d'essai (banc.py).
+
+    Le banc fait déjà tourner TOUT le projet dans un conteneur Docker isolé. Là-dedans,
+    il n'y a pas de commande `docker` (et on ne veut pas lui donner l'accès au Docker de
+    la machine : ce serait lui donner les clés du PC). Les commandes s'exécutent donc
+    directement dans le conteneur du banc, dans son dossier workspace.
+    Les outils proposés à l'agent restent EXACTEMENT les mêmes : les tests restent comparables.
+    """
+
+    def __init__(self, workspace: Path):
+        self.nom = "banc"
+        self.dossier = workspace.resolve()
+
+    def execute(self, command: str, *, timeout: int | None = None) -> ExecuteResponse:
+        try:
+            r = subprocess.run(["sh", "-c", command], cwd=self.dossier,
+                               capture_output=True, text=True, timeout=timeout or 120)
+        except subprocess.TimeoutExpired:
+            return ExecuteResponse(output="Erreur : commande trop longue (timeout).", exit_code=124)
+        return ExecuteResponse(output=r.stdout + r.stderr, exit_code=r.returncode)
+
+    def _chemin(self, chemin: str) -> Path:
+        # /workspace/x (vu par l'agent) → <dossier du banc>/x
+        return self.dossier / os.path.relpath(chemin, "/workspace") if chemin.startswith("/workspace") \
+            else self.dossier / chemin.lstrip("/")
+
+    def upload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
+        reponses = []
+        for chemin, contenu in files:
+            cible = self._chemin(chemin)
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            cible.write_bytes(contenu)
+            reponses.append(FileUploadResponse(path=chemin, error=None))
+        return reponses
+
+    def download_files(self, paths: list[str]) -> list[FileDownloadResponse]:
+        return [FileDownloadResponse(path=p, content=self._chemin(p).read_bytes()) if self._chemin(p).is_file()
+                else FileDownloadResponse(path=p, error="file_not_found") for p in paths]

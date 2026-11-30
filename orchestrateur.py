@@ -16,7 +16,7 @@ from langchain.agents.middleware import TodoListMiddleware
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from couts import modele
-from docker_sandbox import DockerSandbox
+from docker_sandbox import DockerSandbox, SandboxDuBanc
 from documents_agent import documents
 from mails_agent import mails
 import playbook
@@ -124,7 +124,8 @@ def construire_agent(checkpointer, store, system_prompt: str = PROMPT_ORCHESTRAT
     playbook.initialiser(store)
     # Aiguillage : /memories/... → le store ; tout le reste → Docker.
     backend = CompositeBackend(
-        default=DockerSandbox(WORKSPACE),
+        # Sur le banc d'essai (banc.py), on est déjà dans un conteneur : voir SandboxDuBanc.
+        default=SandboxDuBanc(WORKSPACE) if os.environ.get("ORCHESTR_BANC") else DockerSandbox(WORKSPACE),
         routes={"/memories/": StoreBackend(namespace=lambda rt: ("memoires",), store=store)},
     )
     return create_deep_agent(
