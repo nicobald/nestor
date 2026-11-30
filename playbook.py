@@ -26,7 +26,7 @@ Garde-fous contre la surcharge :
 import json
 import re
 from dataclasses import dataclass
-from typing import Callable, Literal
+from typing import Literal
 
 from deepagents.backends import StoreBackend
 from pydantic import BaseModel, Field
@@ -325,11 +325,10 @@ def decrire(op: Operation, lignes: list[Ligne]) -> str:
     return f"{op.type.upper()}{anciens}{nouveau}"
 
 
-# --- La boucle complète, appelée par /bon et /mauvais ------------------------
+# --- La boucle complète, en deux temps (le service attend ta réponse entre les deux)
 
-def apprendre(store, messages: list, avis: str, positif: bool,
-              valider: Callable[[str], bool], vus: set[str]) -> Reflexion:
-    """Réflecteur → curateur → ta validation → écriture → ménage.
+def proposer(store, messages: list, avis: str, positif: bool, vus: set[str]) -> tuple[Reflexion, list[Operation]]:
+    """1er temps : réflecteur → compteurs → curateur. Renvoie les opérations à valider.
 
     `vus` : ids des lignes que l'agent avait sous les yeux (voir ids_vus).
     """
@@ -338,14 +337,18 @@ def apprendre(store, messages: list, avis: str, positif: bool,
     reflexion = reflechir(trace_dernier_echange(messages), avis, positif, [l for l in lignes if l.id in vus])
     # …et on revérifie quand même : un modèle peut inventer un id.
     appliquer_etiquettes(lignes, [e for e in reflexion.etiquettes if e.id in vus])
+    ecrire(store, menage(lignes)[0])  # les compteurs sont gardés même si tu ne réponds jamais
+    return reflexion, curer(reflexion, lignes).operations
+
+
+def appliquer_choix(store, operations: list[Operation]) -> list[Ligne]:
+    """2e temps : applique les opérations que tu as acceptées, puis le ménage."""
+    lignes = lire(store)
     touchees = set()  # lignes ajoutées ou précisées à l'instant : protégées du ménage
-    for op in curer(reflexion, lignes).operations:
-        if valider(decrire(op, lignes)):
-            avant = {l.id for l in lignes}
-            lignes = appliquer(lignes, op)
-            touchees |= ({l.id for l in lignes} - avant) | set(op.ids[:1])
+    for op in operations:
+        avant = {l.id for l in lignes}
+        lignes = appliquer(lignes, op)
+        touchees |= ({l.id for l in lignes} - avant) | set(op.ids[:1])
     lignes, retirees = menage(lignes, proteger=touchees)
-    for l in retirees:
-        print(f"   🧹 retirée : [{l.id}] {l.texte}")
     ecrire(store, lignes)
-    return reflexion
+    return retirees
