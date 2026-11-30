@@ -1,0 +1,23 @@
+# Service systemd du bot Telegram (étape 2).
+# Installation (une fois) :
+#   sudo cp deploy/orchestr-telegram.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now orchestr-telegram
+# Suivre les journaux : journalctl -u orchestr-telegram -f
+
+[Unit]
+Description=Orchestrateur — guichet Telegram
+After=network-online.target orchestr.service
+Wants=network-online.target orchestr.service
+
+[Service]
+User=nico
+WorkingDirectory=/mnt/c/Users/Doudou/Documents/orchestr
+ExecStart=/home/nico/.local/bin/uv run python telegram_bot.py
+# S'il plante (ex. pas encore de réseau), on réessaie dans 30 s.
+Restart=on-failure
+RestartSec=30
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
