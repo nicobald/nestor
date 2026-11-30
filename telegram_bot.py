@@ -15,6 +15,9 @@ Dans Telegram :
     /nouveau        → nouvelle conversation
     /cout           → dépense du mois
     /playbook       → le playbook
+    /bon [phrase]   → la dernière réponse était bonne (la phrase dit pourquoi)
+    /mauvais phrase → elle était mauvaise : dis ce qui n'allait pas
+                      (puis ✅/❌ sur chaque proposition du curateur)
     boutons ✅ / ❌  → valider ou refuser une action
     un message pendant qu'une validation attend → refus + consigne pour l'agent
 """
@@ -132,7 +135,9 @@ def traiter_texte(texte: str) -> None:
     elif texte == "/playbook":
         envoyer(service.get("/playbook").json()["texte"] or "(playbook vide)")
     elif texte == "/start":
-        envoyer("👋 Nestor est là. Écris-moi ta demande.\n/nouveau · /cout · /playbook")
+        envoyer("👋 Nestor est là. Écris-moi ta demande.\n/nouveau · /cout · /playbook · /bon · /mauvais")
+    elif texte.split()[0] in {"/bon", "/mauvais"}:
+        donner_avis(fil, texte)
     else:
         attente = service.get(f"/fils/{fil}").json()["validations"]
         if attente:
@@ -144,15 +149,67 @@ def traiter_texte(texte: str) -> None:
             suivre(fil, service.post(f"/fils/{fil}/messages", json={"texte": texte}))
 
 
+# --- /bon et /mauvais : l'avis en deux temps ----------------------------------
+# 1er temps : le réflecteur relit l'échange, le curateur propose des changements.
+# 2e temps : tu acceptes ou refuses chaque proposition (un bouton par proposition) ;
+# quand toutes ont une réponse, on envoie tes choix au service.
+avis_en_cours: dict[str, dict[int, bool | None]] = {}   # fil → {n° de proposition: choix}
+
+
+def donner_avis(fil: str, texte: str) -> None:
+    commande, _, commentaire = texte.partition(" ")
+    envoyer("🔍 Le réflecteur relit l'échange…")
+    r = service.post(f"/fils/{fil}/avis", json={"positif": commande == "/bon", "commentaire": commentaire})
+    if r.is_error:
+        envoyer(f"⚠️ {r.json().get('detail', r.text)}")
+        return
+    r = r.json()
+    envoyer("🩺 Diagnostic : " + r["diagnostic"] + "".join(f"\n🏷️ {e}" for e in r["etiquettes"]))
+    if not r["propositions"]:
+        terminer_avis(fil, [])
+        return
+    avis_en_cours[fil] = {i: None for i in range(len(r["propositions"]))}
+    for i, p in enumerate(r["propositions"]):
+        envoyer(f"📝 Proposition {i + 1} : {p}",
+                [[{"text": "✅ Appliquer", "callback_data": f"po:{i}:{fil}"},
+                  {"text": "❌ Ignorer", "callback_data": f"pn:{i}:{fil}"}]])
+
+
+def terminer_avis(fil: str, acceptees: list[int]) -> None:
+    r = service.post(f"/fils/{fil}/avis/choix", json={"acceptees": acceptees}).json()
+    lignes = [f"🧹 retirée : {l}" for l in r["retirees"]]
+    lignes.append(f"📘 Playbook : {r['taille']}/{r['taille_max']} lignes (pris en compte à la prochaine conversation).")
+    envoyer("\n".join(lignes))
+
+
+def choisir_proposition(choix: str, reste: str) -> None:
+    numero, _, fil = reste.partition(":")
+    en_cours = avis_en_cours.get(fil)
+    if en_cours is None:
+        envoyer("ℹ️ Cet avis n'est plus en cours (bot ou service redémarré ?).")
+        return
+    en_cours[int(numero)] = choix == "po"
+    if None not in en_cours.values():        # toutes les propositions ont une réponse
+        del avis_en_cours[fil]
+        terminer_avis(fil, [i for i, ok in en_cours.items() if ok])
+
+
 def traiter_bouton(bouton: dict) -> None:
-    choix, _, id_validation = bouton["data"].partition(":")
+    choix, _, reste = bouton["data"].partition(":")
     tg("answerCallbackQuery", callback_query_id=bouton["id"])   # arrête le sablier du bouton
     # On retire les boutons du message pour ne pas pouvoir appuyer deux fois.
     msg = bouton["message"]
-    tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"],
-       text=msg["text"] + ("\n\n→ ✅ validé" if choix == "o" else "\n\n→ ❌ refusé"))
-    decision = {"type": "approve"} if choix == "o" else {"type": "reject", "message": "Refusé par l'utilisateur."}
-    decider(id_validation, decision)
+    oui = choix in {"o", "po"}
+    if choix in {"o", "n"}:
+        etiquette = "→ ✅ validé" if oui else "→ ❌ refusé"
+    else:
+        etiquette = "→ ✅ appliquée" if oui else "→ ❌ ignorée"
+    tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"], text=msg["text"] + "\n\n" + etiquette)
+    if choix in {"po", "pn"}:
+        choisir_proposition(choix, reste)
+    else:
+        decision = {"type": "approve"} if oui else {"type": "reject", "message": "Refusé par l'utilisateur."}
+        decider(reste, decision)
 
 
 def traiter(maj: dict) -> None:
