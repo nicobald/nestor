@@ -19,3 +19,6 @@ documents/
 documents.vec
 gepa_run/
 telegram.json
+
+# Fiches générées (se refont avec offres.py)
+offres/fiches/

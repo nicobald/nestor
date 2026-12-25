@@ -34,9 +34,9 @@ def charger(fichier: Path | None = None) -> dict:
 
 
 def _elements(profil: dict) -> list[tuple[str, dict]]:
-    """Tout ce qui porte un id : formations, expériences, projets, et leurs faits."""
+    """Tout ce qui porte un id : formations, langues, expériences, projets, et leurs faits."""
     trouves = []
-    for rubrique in ("formations", *RUBRIQUES_A_FAITS):
+    for rubrique in ("formations", "langues", *RUBRIQUES_A_FAITS):
         for element in profil.get(rubrique, []):
             trouves.append((rubrique, element))
             trouves += [(f"{rubrique}.faits", fait) for fait in element.get("faits", [])]
@@ -68,6 +68,11 @@ def verifier(profil: dict) -> list[str]:
                 if preuve not in vus:
                     erreurs.append(f"{rubrique} « {nom} » : la preuve « {preuve} » n'existe pas")
     return erreurs
+
+
+def identifiants(profil: dict) -> set[str]:
+    """Tous les identifiants citables comme preuve : formations, expériences, projets et faits."""
+    return {element["id"] for _, element in _elements(profil)}
 
 
 def faits(profil: dict) -> dict[str, str]:

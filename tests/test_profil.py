@@ -108,6 +108,14 @@ def test_toutes_les_erreurs_sont_signalees_en_une_fois(tmp_path):
     assert "rumeur" in str(e.value) and "inconnu" in str(e.value)
 
 
+def test_une_langue_avec_identifiant_peut_servir_de_preuve(tmp_path):
+    texte = MINIMAL.replace('"a-vente", "p-b"', '"l-anglais"') + '\n[[langues]]\nid = "l-anglais"\nlangue = "Anglais"\nniveau = "C1"\n'
+
+    p = profil.charger(ecrire(tmp_path, texte))
+
+    assert "l-anglais" in profil.identifiants(p)
+
+
 def test_un_fichier_toml_casse_donne_une_erreur_claire(tmp_path):
     with pytest.raises(profil.ProfilInvalide, match="illisible"):
         profil.charger(ecrire(tmp_path, "[identite\nnom ="))

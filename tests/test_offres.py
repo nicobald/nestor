@@ -1,0 +1,169 @@
+"""Tests de offres.py, sans appel au modèle (remplacé par un faux).
+
+Lancer : uv run --with pytest python -m pytest tests/
+"""
+
+import pytest
+
+import offres
+from offres import Exigence, Fiche, Ligne, Rapprochement
+
+PROFIL = {
+    "formations": [{"id": "f-42", "titre": "Cursus 42", "etablissement": "42 Nice", "fin": "en cours"}],
+    "projets": [{"id": "p-robot", "nom": "Robot", "periode": "2026", "technos": ["Python"],
+                 "faits": [{"id": "robot-docker", "texte": "A déployé avec Docker", "source": "depot"}]}],
+    "langues": [{"id": "l-anglais", "langue": "Anglais", "niveau": "C1"}],
+    "recherche": {"contrats": ["alternance", "CDI"], "zone": "campus 42", "debut": "dès que possible", "rythmes_42": ["3 jours / 2 jours"]},
+    "angles": [{"id": "a-tech", "titre": "Technique", "preuves": ["robot-docker"]}],
+}
+IDS = {"f-42", "p-robot", "robot-docker"}
+
+
+def fiche(*exigences: Exigence) -> Fiche:
+    return Fiche(entreprise="Acme", intitule="Alternant", lieu="Nice", pays="France", teletravail=None,
+                 contrat="alternance", debut=None, duree=None, rythme=None, diplome=None, experience=None,
+                 domaine="IA", missions=[], exigences=list(exigences), mots_cles=[], entreprise_infos=None,
+                 candidature=None, signaux=[])
+
+
+def exigence(texte="Docker", obligatoire=True, type="technique") -> Exigence:
+    return Exigence(texte=texte, obligatoire=obligatoire, type=type)
+
+
+def ligne(numero, couverture, preuves=("robot-docker",)) -> Ligne:
+    return Ligne(exigence=numero, couverture=couverture, preuves=list(preuves), commentaire="")
+
+
+def rapprochement(*lignes: Ligne, angle="a-tech") -> Rapprochement:
+    return Rapprochement(lignes=list(lignes), angle=angle, raison_angle="", ecarts=[])
+
+
+class FauxModele:
+    def __init__(self, reponse):
+        self.reponse, self.prompts = reponse, []
+
+    def invoke(self, prompt):
+        self.prompts.append(prompt)
+        return self.reponse
+
+
+def test_lire_offre_separe_l_entete_du_texte(tmp_path):
+    f = tmp_path / "01.md"
+    f.write_text("url: https://exemple.fr/a?b=1\nentreprise: Acme\n---\nLe texte.\n--- suite", encoding="utf-8")
+
+    entete, texte = offres.lire_offre(f)
+
+    assert entete == {"url": "https://exemple.fr/a?b=1", "entreprise": "Acme"}
+    assert texte == "Le texte.\n--- suite"
+
+
+def test_lire_offre_refuse_un_fichier_sans_separateur(tmp_path):
+    f = tmp_path / "01.md"
+    f.write_text("url: x\nLe texte.", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="---"):
+        offres.lire_offre(f)
+
+
+def test_lire_offre_refuse_un_texte_vide(tmp_path):
+    f = tmp_path / "01.md"
+    f.write_text("url: x\n---\n  \n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="vide"):
+        offres.lire_offre(f)
+
+
+def test_une_exigence_obligatoire_pese_double_dans_la_note():
+    f = fiche(exigence(obligatoire=True), exigence("Kubernetes", obligatoire=False))
+    r = rapprochement(ligne(0, "prouvée"), ligne(1, "absente", ()))
+
+    assert offres.note(f, r) == 67
+
+
+def test_une_couverture_partielle_vaut_la_moitie():
+    assert offres.note(fiche(exigence()), rapprochement(ligne(0, "partielle"))) == 50
+
+
+def test_une_exigence_oubliee_par_le_modele_compte_zero():
+    f = fiche(exigence(), exigence("Kubernetes"))
+
+    assert offres.note(f, rapprochement(ligne(0, "prouvée"))) == 50
+
+
+def test_le_diplome_exige_ne_baisse_pas_la_note():
+    f = fiche(exigence(), exigence("Bac+5", type="diplôme"))
+
+    assert offres.note(f, rapprochement(ligne(0, "prouvée"), ligne(1, "absente", ()))) == 100
+
+
+def test_les_annees_d_experience_et_les_qualites_humaines_ne_comptent_pas_dans_la_note():
+    f = fiche(exigence(), exigence("2 ans", type="expérience"), exigence("Curieux", type="savoir-être"))
+
+    assert offres.note(f, rapprochement(ligne(0, "prouvée"))) == 100
+
+
+def test_une_offre_sans_exigence_notable_n_a_pas_de_note():
+    assert offres.note(fiche(exigence("Bac+5", type="diplôme")), rapprochement()) is None
+
+
+def test_une_preuve_inventee_est_retiree_et_la_ligne_devient_absente():
+    r = offres.controler(rapprochement(ligne(0, "prouvée", ("inventee",))), fiche(exigence()), IDS, {"a-tech"})
+
+    assert r.lignes[0].preuves == [] and r.lignes[0].couverture == "absente"
+
+
+def test_une_preuve_reelle_est_gardee_a_cote_d_une_inventee():
+    r = offres.controler(rapprochement(ligne(0, "prouvée", ("robot-docker", "inventee"))), fiche(exigence()), IDS, {"a-tech"})
+
+    assert r.lignes[0].preuves == ["robot-docker"] and r.lignes[0].couverture == "prouvée"
+
+
+def test_une_ligne_sur_une_exigence_inexistante_est_ignoree():
+    r = offres.controler(rapprochement(ligne(0, "prouvée"), ligne(7, "prouvée")), fiche(exigence()), IDS, {"a-tech"})
+
+    assert [l.exigence for l in r.lignes] == [0]
+
+
+def test_un_angle_inconnu_est_vide():
+    r = offres.controler(rapprochement(angle="a-inconnu"), fiche(exigence()), IDS, {"a-tech"})
+
+    assert r.angle == ""
+
+
+def test_les_trous_sont_les_obligatoires_absentes_hors_diplome():
+    f = fiche(exigence("Docker"), exigence("SIEM"), exigence("Go", obligatoire=False), exigence("Bac+5", type="diplôme"))
+    r = rapprochement(ligne(0, "prouvée"), ligne(1, "absente", ()), ligne(2, "absente", ()), ligne(3, "absente", ()))
+
+    assert offres.trous(f, r) == ["SIEM"]
+
+
+def test_le_profil_en_texte_donne_chaque_fait_avec_son_identifiant():
+    texte = offres.profil_en_texte(PROFIL)
+
+    assert "[robot-docker] A déployé avec Docker" in texte
+    assert "[p-robot] Robot (2026) · technos : Python" in texte
+    assert "[l-anglais] Langue : Anglais (C1)" in texte
+
+
+def test_rapprocher_montre_au_modele_le_profil_et_les_exigences_puis_controle_sa_reponse():
+    modele = FauxModele(rapprochement(ligne(0, "prouvée", ("robot-docker", "inventee"))))
+
+    r = offres.rapprocher(fiche(exigence("Docker")), PROFIL, modele)
+
+    assert "[robot-docker]" in modele.prompts[0] and "0. [obligatoire, technique] Docker" in modele.prompts[0]
+    assert "Contrats acceptés : alternance, CDI" in modele.prompts[0] and "3 jours / 2 jours" in modele.prompts[0]
+    assert r.lignes[0].preuves == ["robot-docker"]
+
+
+def test_traiter_assemble_fiche_rapprochement_note_et_trous(tmp_path):
+    f = tmp_path / "01.md"
+    f.write_text("url: https://exemple.fr\n---\nOn cherche Docker et SIEM.", encoding="utf-8")
+    la_fiche = fiche(exigence("Docker"), exigence("SIEM"))
+    faux_fiche = FauxModele(la_fiche)
+    faux_rapprochement = FauxModele(rapprochement(ligne(0, "prouvée"), ligne(1, "absente", ())))
+
+    resultat = offres.traiter(f, PROFIL, faux_fiche, faux_rapprochement, "2026-12-25")
+
+    assert resultat["note"] == 50 and resultat["trous"] == ["SIEM"] and resultat["url"] == "https://exemple.fr"
+    assert resultat["exigences_notees"] == 2
+    assert "2026-12-25" in faux_fiche.prompts[0] and "On cherche Docker et SIEM." in faux_fiche.prompts[0]
