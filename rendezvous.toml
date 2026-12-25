@@ -1,0 +1,24 @@
+# Les moments où Nestor prend la parole tout seul (voir initiative.py).
+# Après une modification : uv run python initiative.py installer
+#
+# [nom]                 minuscules, chiffres, tirets
+# quand      = horaire systemd (vérifier avec : systemd-analyze calendar "Mon..Fri 16:30")
+# consigne   = ce que Nestor doit te dire (c'est lui qui rédige)
+# rattrapage = true pour envoyer au démarrage suivant un rendez-vous manqué (PC éteint)
+
+[retour]
+quand = "Mon..Fri 16:30"
+consigne = """
+C'est l'heure où il rentre chez lui et sort sa chienne Bell. Écris-lui comme un collègue \
+de bureau sympa, en deux lignes maximum. Pas de morale, pas de rappel de ses objectifs, pas de liste.
+Pose-lui une seule question : quelle est LA chose qu'il fait en rentrant de la balade, et pendant \
+combien de temps. Quand il répondra, reformule son engagement en une phrase et n'ajoute rien."""
+
+[contrat]
+quand = "Sun 17:30"
+rattrapage = true
+consigne = """
+C'est dimanche : le contrat de la semaine. Écris-lui comme un collègue de bureau sympa, en trois \
+lignes maximum. Demande-lui ses 2 ou 3 engagements non négociables pour la semaine qui vient \
+(pas plus de 3), chacun vérifiable par oui ou par non. Quand il les aura donnés, récapitule-les \
+en liste numérotée et demande-lui de confirmer en répondant « signé »."""
