@@ -39,11 +39,15 @@ def rapprochement(*lignes: Ligne, angle="a-tech") -> Rapprochement:
 
 
 class FauxModele:
+    """Rend `reponse` à chaque appel ; si c'est une liste, une réponse par appel, dans l'ordre."""
+
     def __init__(self, reponse):
         self.reponse, self.prompts = reponse, []
 
     def invoke(self, prompt):
         self.prompts.append(prompt)
+        if isinstance(self.reponse, list):
+            return self.reponse[len(self.prompts) - 1]
         return self.reponse
 
 
@@ -153,6 +157,25 @@ def test_rapprocher_montre_au_modele_le_profil_et_les_exigences_puis_controle_sa
     assert "[robot-docker]" in modele.prompts[0] and "0. [obligatoire, technique] Docker" in modele.prompts[0]
     assert "Contrats acceptés : alternance, CDI" in modele.prompts[0] and "3 jours / 2 jours" in modele.prompts[0]
     assert r.lignes[0].preuves == ["robot-docker"]
+
+
+def test_plusieurs_passages_gardent_celui_dont_la_note_est_au_milieu():
+    modele = FauxModele([rapprochement(ligne(0, "prouvée")), rapprochement(ligne(0, "absente", ())),
+                         rapprochement(ligne(0, "partielle"))])
+
+    retenu, notes = offres.rapprocher_plusieurs(fiche(exigence()), PROFIL, modele)
+
+    assert notes == [0, 50, 100] and retenu.lignes[0].couverture == "partielle"
+
+
+def test_une_note_sur_moins_de_trois_exigences_est_marquee_peu_fiable(tmp_path):
+    f = tmp_path / "01.md"
+    f.write_text("url: x\n---\nTexte.", encoding="utf-8")
+
+    resultat = offres.traiter(f, PROFIL, FauxModele(fiche(exigence(), exigence("SIEM"))),
+                              FauxModele(rapprochement(ligne(0, "prouvée"))), "2026-12-25")
+
+    assert resultat["fiable"] is False and resultat["notes_des_passages"] == [50, 50, 50]
 
 
 def test_traiter_assemble_fiche_rapprochement_note_et_trous(tmp_path):

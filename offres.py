@@ -23,6 +23,10 @@ MODELE = "anthropic:claude-haiku-5-5"
 DOSSIER_FICHES = Path(__file__).parent / "offres" / "fiches"
 POIDS_OBLIGATOIRE, POIDS_SOUHAITEE = 2, 1
 ESSAIS = 2
+# Mesuré le 25/12/2026 sur 23 offres, 3 passages : la note bouge de 7 points en moyenne avec Haiku
+# (5 avec Sonnet, 28 fois plus cher). On fait donc 3 passages Haiku et on garde celui du milieu.
+PASSAGES = 3
+EXIGENCES_MIN = 3       # en dessous, la note repose sur trop peu de choses pour être fiable
 VALEUR = {"prouvée": 1.0, "partielle": 0.5, "absente": 0.0}
 # Hors de la note : le diplôme et les années d'expérience sont des écarts à traiter de front ;
 # les qualités humaines sont demandées par toutes les offres et ne se prouvent pas sur pièce.
@@ -202,11 +206,19 @@ def rapprocher(fiche: Fiche, p: dict, modele) -> Rapprochement:
     return controler(brut, fiche, profil_maitre.identifiants(p), set(angles))
 
 
+def rapprocher_plusieurs(fiche: Fiche, p: dict, modele, passages: int = PASSAGES) -> tuple[Rapprochement, list[int]]:
+    """Plusieurs passages ; rend celui dont la note est au milieu, et toutes les notes obtenues."""
+    essais = [rapprocher(fiche, p, modele) for _ in range(passages)]
+    classes = sorted(essais, key=lambda r: note(fiche, r) or 0)
+    return classes[len(classes) // 2], [note(fiche, r) or 0 for r in classes]
+
+
 def traiter(fichier: Path, p: dict, modele_fiche, modele_rapprochement, aujourd_hui: str) -> dict:
     entete, texte = lire_offre(fichier)
     fiche = faire_fiche(entete, texte, modele_fiche, aujourd_hui)
-    rapprochement = rapprocher(fiche, p, modele_rapprochement)
+    rapprochement, notes = rapprocher_plusieurs(fiche, p, modele_rapprochement)
     return {
+        "notes_des_passages": notes, "fiable": exigences_notees(fiche) >= EXIGENCES_MIN,
         "fichier": fichier.name, "url": entete.get("url", ""),
         "note": note(fiche, rapprochement), "exigences_notees": exigences_notees(fiche),
         "trous": trous(fiche, rapprochement),
@@ -241,7 +253,8 @@ def main(args: list[str]) -> None:
         (DOSSIER_FICHES / f"{fichier.stem}.json").write_text(
             json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
         fiche = resultat["fiche"]
-        print(f"{fichier.stem} · {resultat['note']}/100 sur {resultat['exigences_notees']} exigence(s) · {fiche['contrat']} · {fiche['entreprise']} · "
+        print(f"{fichier.stem} · {resultat['note']}/100 {'' if resultat['fiable'] else '(peu fiable) '}"
+              f"sur {resultat['exigences_notees']} exigence(s), passages {resultat['notes_des_passages']} · {fiche['contrat']} · {fiche['entreprise']} · "
               f"{fiche['intitule']} · {fiche['lieu']} · angle {resultat['rapprochement']['angle']} · "
               f"{len(resultat['trous'])} trou(s)")
 
