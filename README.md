@@ -78,7 +78,7 @@ ceux de ma machine, à adapter.
 ## Tests
 
 ```bash
-uv run --with pytest python -m pytest tests/      # 65 tests, sans appel aux modèles
+uv run --with pytest python -m pytest tests/      # sans appel aux modèles
 uv run python eval_orchestrateur.py essai         # jeu de routage (appels payants)
 ```
 
