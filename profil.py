@@ -10,7 +10,11 @@ import sys
 import tomllib
 from pathlib import Path
 
+# Le vrai profil est personnel ; sans lui (dépôt public, premier essai), on prend l'exemple.
+EXEMPLE = Path(__file__).parent / "profil_maitre.exemple.toml"
 FICHIER = Path(__file__).parent / "profil_maitre.toml"
+if not FICHIER.exists():
+    FICHIER = EXEMPLE
 RUBRIQUES_A_FAITS = ("experiences", "projets")
 RUBRIQUES_A_PREUVES = ("competences", "angles")
 SOURCES = {"cv", "depot", "dit"}

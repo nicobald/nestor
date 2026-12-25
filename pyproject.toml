@@ -1,7 +1,7 @@
 [project]
 name = "orchestr"
 version = "0.1.0"
-description = "Add your description here"
+description = "Nestor, assistant personnel multi-agents"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

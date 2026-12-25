@@ -1,0 +1,58 @@
+# Exemple de profil maître (personne fictive). Copier en profil_maitre.toml et remplir.
+# Règle : un CV adapté ne fait que CHOISIR et REFORMULER des faits de ce fichier, il n'invente rien.
+# source = "cv", "depot" (lu dans un dépôt git) ou "dit" (dit par la personne).
+# a_confirmer = questions encore ouvertes ; les lister avec : uv run python profil.py
+
+[identite]
+nom = "Camille Exemple"
+email = "camille@exemple.fr"
+a_confirmer = ["Adresse du profil LinkedIn ?"]
+
+[recherche]
+contrats = ["alternance"]
+domaines = ["cybersécurité"]
+zone = "Lyon"
+debut = "septembre"
+rythmes_42 = ["3 jours entreprise / 2 jours école"]
+
+[[formations]]
+id = "f-ecole"
+titre = "Cursus d'informatique"
+etablissement = "École Exemple"
+fin = "en cours"
+source = "cv"
+
+[[experiences]]
+id = "x-magasin"
+poste = "Vendeuse"
+employeur = "Magasin Exemple"
+debut = "2022"
+fin = "2024"
+faits = [
+  { id = "magasin-conseil", texte = "Conseil et vente auprès de la clientèle", source = "cv" },
+]
+
+[[projets]]
+id = "p-serveur"
+nom = "Serveur web conteneurisé"
+cadre = "école"
+periode = "2025"
+technos = ["Docker", "nginx"]
+faits = [
+  { id = "serveur-tls", texte = "Serveur nginx en HTTPS dans un conteneur Docker", source = "depot" },
+]
+
+[[competences]]
+nom = "Docker"
+preuves = ["serveur-tls"]
+
+[[langues]]
+id = "l-anglais"
+langue = "Anglais"
+niveau = "B2"
+source = "cv"
+
+[[angles]]
+id = "a-technique"
+titre = "Profil technique"
+preuves = ["serveur-tls"]

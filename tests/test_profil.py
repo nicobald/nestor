@@ -121,7 +121,13 @@ def test_un_fichier_toml_casse_donne_une_erreur_claire(tmp_path):
         profil.charger(ecrire(tmp_path, "[identite\nnom ="))
 
 
-def test_le_vrai_profil_maitre_est_valide():
+def test_le_profil_utilise_par_defaut_est_valide():
     p = profil.charger()
 
-    assert len(profil.faits(p)) > 20
+    assert profil.faits(p)
+
+
+def test_le_profil_d_exemple_est_valide():
+    p = profil.charger(profil.EXEMPLE)
+
+    assert profil.faits(p) and profil.questions(p)
