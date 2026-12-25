@@ -6,13 +6,15 @@
 # consigne   = ce que Nestor doit te dire (c'est lui qui rédige)
 # rattrapage = true pour envoyer au démarrage suivant un rendez-vous manqué (PC éteint)
 
-[retour]
-quand = "Mon..Fri 16:30"
-consigne = """
-C'est l'heure où il rentre chez lui et sort sa chienne Bell. Écris-lui comme un collègue \
-de bureau sympa, en deux lignes maximum. Pas de morale, pas de rappel de ses objectifs, pas de liste.
-Pose-lui une seule question : quelle est LA chose qu'il fait en rentrant de la balade, et pendant \
-combien de temps. Quand il répondra, reformule son engagement en une phrase et n'ajoute rien."""
+# « retour » est coupé depuis le 25/12/2026 : l'heure fixe n'a pas de sens,
+# il sera déclenché par un ping GPS au retour réel. Consigne gardée pour ce moment-là.
+# [retour]
+# quand = "Mon..Fri 16:30"
+# consigne = """
+# C'est l'heure où il rentre chez lui et sort sa chienne Bell. Écris-lui comme un collègue \
+# de bureau sympa, en deux lignes maximum. Pas de morale, pas de rappel de ses objectifs, pas de liste.
+# Pose-lui une seule question : quelle est LA chose qu'il fait en rentrant de la balade, et pendant \
+# combien de temps. Quand il répondra, reformule son engagement en une phrase et n'ajoute rien."""
 
 [contrat]
 quand = "Sun 17:30"
