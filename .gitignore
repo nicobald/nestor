@@ -22,3 +22,8 @@ telegram.json
 
 # Fiches générées (se refont avec offres.py)
 offres/fiches/
+
+# Personnel : jamais dans le dépôt public
+profil_maitre.toml
+offres/echantillon/
+CLAUDE.md
