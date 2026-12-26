@@ -35,7 +35,7 @@ class FauxModele:
 @pytest.fixture
 def faux(p):
     projet, experience = p["projets"][0], p["experiences"][0]
-    selection = cv.Selection(titre="Alternant SOC, étudiant à 42", accroche="Cherche une alternance.",
+    selection = cv.Selection(titre="Alternant SOC, en reconversion", accroche="Cherche une alternance.",
                              projets=[cv.Bloc(id=projet["id"], faits=[projet["faits"][0]["id"]])],
                              experiences=[cv.Bloc(id=experience["id"], faits=[experience["faits"][0]["id"]])],
                              competences=[p["competences"][0]["nom"]])
@@ -122,3 +122,21 @@ def test_une_offre_gardee_sans_dossier_est_proposee_puis_ne_l_est_plus(c, p, fau
     candidature.preparer(c, 1, p, *faux, J, dossier=tmp_path / "cv")
 
     assert collecte.gardees_sans_dossier(c) == []
+
+
+def test_le_message_montre_le_titre_l_accroche_et_chaque_retouche_avant_apres(c, p, faux, tmp_path):
+    dossier = candidature.preparer(c, 1, p, *faux, J, dossier=tmp_path / "cv")
+    assert "Aucune ligne du CV redite" in candidature.message(dossier)
+
+    texte = candidature.message({**dossier, "retouches": [("Ligne du profil", "Ligne redite")]})
+
+    assert "🪪 Titre du CV : Alternant SOC, en reconversion" in texte and "Accroche : Cherche une alternance." in texte
+    assert "• avant : Ligne du profil\n  après : Ligne redite" in texte
+
+
+def test_un_defaut_du_titre_remonte_dans_les_alertes_de_la_candidature(c, p, faux, tmp_path):
+    faux[0].reponse = faux[0].reponse.model_copy(update={"titre": "Alternant SOC, expert Splunk"})
+
+    dossier = candidature.preparer(c, 1, p, *faux, J, dossier=tmp_path / "cv")
+
+    assert any("Splunk" in a for a in dossier["alertes"]) and "⚠️ À relire : titre ou accroche" in candidature.message(dossier)

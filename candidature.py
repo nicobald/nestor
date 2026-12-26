@@ -67,7 +67,7 @@ def preparer(c: sqlite3.Connection, numero: int, p: dict, modele_cv, modele_lett
     selection = cv_pdf.ajuster(cv.choisir(fiche, p, modele_cv, demandes), p)
     la_lettre, alertes = lettre.ecrire(fiche, resultat.get("trous", []), p, modele_lettre, demandes)
     fichiers, defauts = ecrire_fichiers(numero, selection, la_lettre, p, entreprise, dossier or cv_pdf.DOSSIER)
-    alertes = defauts + alertes + [f"preuve non reprise dans le CV : {i}" for i in cv.preuves_oubliees(selection, resultat["rapprochement"], p)]
+    alertes = cv.defauts_entete(selection, p, fiche) + defauts + alertes + [f"preuve non reprise dans le CV : {i}" for i in cv.preuves_oubliees(selection, resultat["rapprochement"], p)]
 
     c.execute("INSERT INTO candidatures (offre, etat, selection, lettre, alertes, demandes, creee_le, modifiee_le) "
               "VALUES (?, 'prête', ?, ?, ?, ?, ?, ?) ON CONFLICT(offre) DO UPDATE SET etat = 'prête', selection = excluded.selection, "
@@ -76,7 +76,8 @@ def preparer(c: sqlite3.Connection, numero: int, p: dict, modele_cv, modele_lett
                json.dumps(demandes, ensure_ascii=False), jour.isoformat(), jour.isoformat()))
     return {"numero": numero, "entreprise": entreprise, "intitule": intitule, "url": url, "fichiers": fichiers,
             "alertes": alertes, "mail": la_lettre.mail, "objet": la_lettre.objet,
-            "retouches": len(selection.reformulations), "demandes": demandes}
+            "titre": selection.titre, "accroche": selection.accroche,
+            "retouches": cv.retouches_en_clair(selection, p), "demandes": demandes}
 
 
 def ecrire_fichiers(numero: int, selection: cv.Selection, la_lettre: lettre.Lettre, p: dict, entreprise: str,
@@ -103,7 +104,13 @@ def marquer(c: sqlite3.Connection, numero: int, etat: str, jour: date) -> None:
 def message(dossier: dict) -> str:
     """Le message qui accompagne les deux PDF sur Telegram."""
     lignes = [f"📨 Candidature prête : {dossier['entreprise']}", dossier["intitule"], "",
-              f"✏️ {dossier['retouches']} ligne(s) du CV redites avec les mots de l'offre."]
+              f"🪪 Titre du CV : {dossier['titre']}", f"Accroche : {dossier['accroche']}", ""]
+    if dossier["retouches"]:
+        lignes.append(f"✏️ {len(dossier['retouches'])} ligne(s) du CV redites avec les mots de l'offre :")
+        for avant, apres in dossier["retouches"]:
+            lignes += [f"• avant : {avant}", f"  après : {apres}"]
+    else:
+        lignes.append("✏️ Aucune ligne du CV redite : ce sont les textes de ton profil.")
     if dossier["demandes"]:
         lignes.append("Tes demandes prises en compte : " + " | ".join(dossier["demandes"]))
     lignes += ["⚠️ À relire : " + a for a in dossier["alertes"]] or ["✅ Relecture automatique : rien à signaler."]

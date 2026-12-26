@@ -30,6 +30,9 @@ PROJETS_MAX = 5
 COMPETENCES_MAX = 10
 ALLONGEMENT_MAX = 1.6        # une retouche ne peut pas rallonger la ligne de plus de 60 %
 NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
+MOT = re.compile(r"[A-Za-zÀ-ÿ0-9][\w.+#/-]*")
+ADRESSE = re.compile(r"https?://|www\.|\S@\S", re.I)
+REPRISES_ENTETE = 1          # le titre et l'accroche sont redemandés une fois quand le contrôle y trouve un défaut
 
 
 class Bloc(BaseModel):
@@ -106,14 +109,31 @@ def _contient(texte: str, terme: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(terme.lower())}(?!\w)", texte.lower()) is not None
 
 
+def noms_marques(texte: str) -> set[str]:
+    """Les mots qui ont l'allure d'un nom d'outil, de sigle ou de marque : une majuscule ailleurs qu'en début de
+    phrase, ou des lettres mêlées de chiffres (AWS, Kubernetes, CI/CD, K8s). Les nombres seuls n'en sont pas."""
+    trouves = set()
+    for m in MOT.finditer(texte):
+        mot = m.group().rstrip(".-/")
+        debut_de_phrase = not texte[:m.start()].strip() or texte[:m.start()].rstrip()[-1] in ".!?:"
+        capitale_seule = mot[:1].isupper() and not any(x.isupper() or x.isdigit() for x in mot[1:])
+        a_majuscule = any(x.isupper() for x in mot)
+        melange = any(x.isdigit() for x in mot) and any(x.isalpha() for x in mot)
+        if (a_majuscule or melange) and not (capitale_seule and debut_de_phrase):
+            trouves.add(mot)
+    return trouves
+
+
 def retouche_acceptable(nouveau: str, origine: str, technos_du_bloc: list[str], termes: set[str]) -> bool:
-    """Une retouche ne doit rien AJOUTER : ni chiffre, ni technologie ou mot-clé que la ligne d'origine
-    (ou la liste de technos de son projet) ne porte pas déjà, ni longueur."""
+    """Une retouche ne doit rien AJOUTER : ni chiffre, ni technologie, sigle, nom propre ou mot-clé que la ligne
+    d'origine (ou la liste de technos de son projet) ne porte pas déjà, ni longueur."""
     if not nouveau.strip() or len(nouveau) > ALLONGEMENT_MAX * len(origine):
         return False
     if not set(NOMBRE.findall(nouveau)) <= set(NOMBRE.findall(origine)):
         return False
     appui = origine + " " + " ".join(technos_du_bloc)
+    if not all(_contient(appui, nom) for nom in noms_marques(nouveau)):
+        return False                    # un outil ou un sigle que rien dans la ligne d'origine ne justifie
     return all(_contient(appui, terme) for terme in termes if _contient(nouveau, terme))
 
 
@@ -146,6 +166,38 @@ def controler(selection: Selection, p: dict, mots_offre: list[str] | None = None
     })
 
 
+def defauts_entete(selection: Selection, p: dict, fiche: offres.Fiche) -> list[str]:
+    """Le titre et l'accroche sont écrits librement par le modèle : ce qu'il faut y relire. Mêmes règles que pour
+    la lettre : pas de diplôme dit obtenu, pas de chiffre ni d'outil que le profil ne porte pas, pas d'adresse."""
+    import lettre                       # importé ici : lettre.py n'a pas à être chargé pour le reste du module
+
+    texte = f"{selection.titre}. {selection.accroche}"
+    appui_offre = " ".join([fiche.intitule or "", fiche.entreprise or "", fiche.lieu or "", fiche.contrat or ""])
+    identite = p.get("identite", {})
+    appui = " ".join([offres.profil_en_texte(p), offres.recherche_en_texte(p), appui_offre, str(identite.get("ville", "")),
+                      " ".join(c["nom"] for c in p.get("competences", []))])
+    defauts = []
+    affirme = sorted({m.group().lower() for m in lettre.DIPLOME_AFFIRME.finditer(texte)})
+    if affirme:
+        defauts.append("⛔ titre ou accroche : diplôme présenté comme obtenu (" + ", ".join(affirme) + ")")
+    chiffres = sorted(set(NOMBRE.findall(texte)) - set(NOMBRE.findall(appui)))
+    if chiffres:
+        defauts.append("titre ou accroche : chiffres absents du profil (" + ", ".join(chiffres) + ")")
+    outils = sorted(nom for nom in noms_marques(texte) if not _contient(appui, nom))
+    if outils:
+        defauts.append("titre ou accroche : noms absents de ton profil (" + ", ".join(outils) + ")")
+    if ADRESSE.search(texte):
+        defauts.append("titre ou accroche : une adresse web ou mail y figure")
+    return defauts
+
+
+def retouches_en_clair(selection: Selection, p: dict) -> list[tuple[str, str]]:
+    """(ligne du profil, ligne redite) pour chaque retouche gardée : ce qu'il doit pouvoir relire d'un coup d'œil."""
+    textes = {fait["id"]: fait["texte"] for rubrique in ("projets", "experiences")
+              for bloc in p.get(rubrique, []) for fait in bloc.get("faits", [])}
+    return [(textes[r.fait], r.texte) for r in selection.reformulations if r.fait in textes]
+
+
 def rubrique_demandes(demandes: list[str] | None) -> str:
     """Ce qu'il a demandé de changer pour cette candidature : passe avant les règles générales."""
     if not demandes:
@@ -155,6 +207,21 @@ def rubrique_demandes(demandes: list[str] | None) -> str:
 
 
 def choisir(fiche: offres.Fiche, p: dict, modele_, demandes: list[str] | None = None) -> Selection:
+    """La sélection contrôlée. Si le titre ou l'accroche ont un défaut, ils sont redemandés une fois, défauts à l'appui ;
+    la seconde version n'est gardée que si elle en a moins."""
+    selection = _demander_selection(fiche, p, modele_, demandes)
+    for _ in range(REPRISES_ENTETE):
+        defauts = defauts_entete(selection, p, fiche)
+        if not defauts:
+            break
+        consigne = "Corrige le titre et l'accroche, sans rien y ajouter que le profil ne dise : " + " ; ".join(defauts)
+        seconde = _demander_selection(fiche, p, modele_, (demandes or []) + [consigne])
+        if len(defauts_entete(seconde, p, fiche)) < len(defauts):
+            selection = seconde
+    return selection
+
+
+def _demander_selection(fiche: offres.Fiche, p: dict, modele_, demandes: list[str] | None) -> Selection:
     brut = offres.demander(modele_, PROMPT.format(
         consignes="\n".join(f"- {c}" for c in p.get("consignes", {}).get("redaction", [])),
         intitule=fiche.intitule, entreprise=fiche.entreprise, contrat=fiche.contrat, lieu=fiche.lieu,
