@@ -26,28 +26,38 @@ import profil as profil_maitre
 from couts import modele
 
 DOSSIER = Path(__file__).parent / "cv"
-PAGES_MAX = 2                # choix du 26/12/2026 : rien ne prouve qu'une page fasse mieux que deux
+PAGES_MAX = 1                # sa demande du 26/12/2026 : une page, comme son ancien CV
 PHOTO = Path(__file__).parent / "photo.png"     # fichier personnel, hors du dépôt ; absent = CV sans photo
 LIGNES_POUR_UNE_PAGE_DE_MOINS = 4     # on sacrifie au plus quatre lignes pour éviter une page de trois lignes
 FAITS_MIN, PROJETS_MIN = 2, 3     # en raccourcissant, on ne descend pas sous deux lignes par projet ni trois projets
 POIDS_MAX = 2_000_000        # au-delà, SmartRecruiters refuse le fichier et Greenhouse ne le lit plus
 RUBRIQUES = ("FORMATION", "COMPÉTENCES", "PROJETS", "EXPÉRIENCE PROFESSIONNELLE", "LANGUES")
 
-STYLE = """
-@page { size: A4; margin: 13mm 15mm; }
-body { font-family: "Open Sauce One", "Ubuntu Sans", "DejaVu Sans", sans-serif; font-size: 9.2pt; line-height: 1.32; color: #1d2433; }
-h1 { font-size: 21pt; margin: 0; color: #25364f; }
-.titre { font-size: 11pt; color: #5b6b85; margin: 1pt 0 3pt; }
-.contact { font-size: 8.6pt; color: #3a4558; margin: 0 0 6pt; }
-.accroche { margin: 0 0 4pt; }
-h2 { font-size: 10.5pt; letter-spacing: 0.6pt; color: #25364f; border-bottom: 0.8pt solid #25364f; margin: 8pt 0 3pt; padding-bottom: 1pt; }
-h3 { font-size: 9.4pt; margin: 4pt 0 1pt; }
-h3 .detail { font-weight: normal; color: #5b6b85; }
-p { margin: 0 0 1.5pt; }
-ul { margin: 0; padding-left: 11pt; }
-li { margin: 0 0 0.8pt; }
+POLICES_DOSSIER = Path(__file__).parent / "polices"      # polices libres (licence OFL), fournies avec le projet
+POLICES = "".join(f'@font-face {{ font-family: "{nom}"; src: url("{(POLICES_DOSSIER / fichier).resolve().as_uri()}"); }}\n'
+                  for nom, fichier in (("Fraunces", "Fraunces.ttf"), ("Source Serif 4", "SourceSerif4.ttf"),
+                                       ("IBM Plex Sans", "IBMPlexSans.ttf")))
+
+# Habillage « éditorial » : nom et titres de blocs en caractères à empattements, texte en linéale, un seul vert.
+# Pas d'espacement des lettres dans les titres : un extracteur de texte relirait « F O R M A T I O N ».
+STYLE = POLICES + """
+@page { size: A4; margin: 13mm 17mm 11mm 17mm; }
+body { font-family: "IBM Plex Sans", "Ubuntu Sans", sans-serif; font-size: 8.9pt; line-height: 1.36; color: #1f2530; margin: 0; }
+h1, h2, h3, p, ul { margin: 0; }
+header { border-bottom: 0.6pt solid #0f5c63; padding-bottom: 7pt; margin-bottom: 7pt; }
+.photo { float: right; width: 27mm; height: 27mm; border-radius: 3pt; margin-left: 10mm; }
+h1 { font-family: "Fraunces", serif; font-weight: 600; font-size: 27pt; line-height: 1.05; color: #14323a; }
+.titre { font-family: "Fraunces", serif; font-style: italic; font-size: 12pt; color: #0f5c63; margin: 3pt 0 6pt; }
+.contact { font-size: 8.3pt; color: #55626b; }
+.accroche { font-family: "Source Serif 4", serif; font-size: 10.3pt; line-height: 1.42; color: #14323a; margin-bottom: 2pt; }
+h2 { font-weight: 600; font-size: 8.4pt; color: #0f5c63; margin: 9pt 0 3pt; padding-bottom: 2pt; border-bottom: 0.5pt solid #b9c9cb; }
+h3 { font-family: "Source Serif 4", serif; font-weight: 700; font-size: 10.2pt; color: #14323a; margin: 5pt 0 1.5pt; }
+h3 .detail { font-family: "IBM Plex Sans", sans-serif; font-weight: 400; font-size: 8.2pt; color: #6b7880; }
+section p { margin-bottom: 1.5pt; }
+ul { padding-left: 10pt; }
+li { margin-bottom: 1pt; }
+li::marker { color: #0f5c63; }
 .nb { white-space: nowrap; }
-.photo { float: right; width: 27mm; height: 27mm; border-radius: 50%; margin: 0 0 4pt 10pt; }
 """
 
 
@@ -106,12 +116,37 @@ def en_html(texte: str, photo: Path | None = None) -> str:
     par une machine n'en est pas changée (verifier() le contrôle)."""
     parties = _decoupe(texte)
     nom, titre, contact, _, accroche = parties["entete"]
-    image = [f'<img class="photo" src="{photo.resolve().as_uri()}" alt="">'] if photo and photo.exists() else []
-    corps = image + [f"<h1>{escape(nom)}</h1>", f'<p class="titre">{escape(titre)}</p>',
-             f'<p class="contact">{escape(contact)}</p>', f'<p class="accroche">{_h(accroche)}</p>']
-    corps += [_rubrique(nom_rubrique, parties[nom_rubrique]) for nom_rubrique in RUBRIQUES if parties.get(nom_rubrique)]
+    image = f'<img class="photo" src="{photo.resolve().as_uri()}" alt="">' if photo and photo.exists() else ""
+    coordonnees = " | ".join(f'<span class="nb">{escape(c)}</span>' for c in contact.split(" | "))
+    entete = (f"<header>{image}<h1>{escape(nom)}</h1>" f'<p class="titre">{escape(titre)}</p>'
+              f'<p class="contact">{coordonnees}</p></header>')
+    sections = [f"<section>{_rubrique(r, parties[r])}</section>" for r in RUBRIQUES if parties.get(r)]
     return (f'<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>CV {escape(nom)}</title>'
-            f"<style>{STYLE}</style></head><body>\n" + "\n".join(corps) + "\n</body></html>")
+            f"<style>{STYLE}</style></head><body>\n{entete}\n<main>"
+            f'<p class="accroche">{_h(accroche)}</p>\n' + "\n".join(sections) + "\n</main></body></html>")
+
+
+STYLE_LETTRE = POLICES + """
+@page { size: A4; margin: 19mm 23mm 17mm; }
+body { font-family: "Source Serif 4", serif; font-size: 10.6pt; line-height: 1.46; color: #1f2530; }
+p { margin: 0 0 8.5pt; text-align: justify; }
+strong { font-family: "IBM Plex Sans", sans-serif; font-size: 9.8pt; color: #0f5c63; }
+.nom { font-family: "Fraunces", serif; font-size: 19pt; font-weight: 600; color: #14323a; margin: 0; text-align: left; }
+.contact { font-family: "IBM Plex Sans", sans-serif; font-size: 8.6pt; color: #55626b; border-bottom: 0.6pt solid #0f5c63;
+           padding-bottom: 7pt; margin-bottom: 20pt; text-align: left; }
+.nb { white-space: nowrap; }
+"""
+
+
+def lettre_en_html(texte: str) -> str:
+    """La lettre (lettre.en_texte) en page A4 : un paragraphe par bloc séparé d'une ligne vide."""
+    nom, contact, *reste = texte.split("\n")
+    blocs = [b for b in "\n".join(reste).split("\n\n") if b.strip()]
+    corps = [f'<p class="nom">{escape(nom)}</p>', f'<p class="contact">{escape(contact)}</p>']
+    gras = lambda html: re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html)
+    corps += [f"<p>{'<br>'.join(gras(_h(ligne)) for ligne in bloc.strip().split(chr(10)))}</p>" for bloc in blocs]
+    return (f'<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Lettre {escape(nom)}</title>'
+            f"<style>{STYLE_LETTRE}</style></head><body>\n" + "\n".join(corps) + "\n</body></html>")
 
 
 def en_pdf(html: str) -> bytes:

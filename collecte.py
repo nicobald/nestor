@@ -338,6 +338,12 @@ def donner_avis(id_offre: int, avis: int) -> None:
     db().execute("UPDATE offres SET avis = ? WHERE rowid = ?", (avis, id_offre))
 
 
+def gardees_sans_dossier(c: sqlite3.Connection) -> list[tuple]:
+    """Les offres marquées 👍 dont la candidature n'est pas encore préparée (la table `candidatures` doit exister)."""
+    return c.execute("SELECT o.rowid, o.note, o.entreprise, o.intitule FROM offres o "
+                     "WHERE o.avis = 1 AND o.rowid NOT IN (SELECT offre FROM candidatures) ORDER BY o.note DESC").fetchall()
+
+
 def units() -> tuple[str, str]:
     """Le service et le minuteur systemd (utilisateur) du passage quotidien."""
     projet, uv = Path(__file__).resolve().parent, Path.home() / ".local" / "bin" / "uv"

@@ -214,3 +214,9 @@ def test_une_reponse_mal_formee_est_redemandee():
 def test_apres_le_dernier_essai_l_erreur_remonte():
     with pytest.raises(ValueError, match="mal formée"):
         offres.demander(ModeleCapricieux(pannes=3), "question", essais=3)
+
+
+def test_la_note_de_redaction_d_une_formation_est_montree_au_modele():
+    p = {"formations": [{"id": "f-x", "titre": "Licence", "fin": "2020", "note_redaction": "NON TERMINÉE"}]}
+
+    assert offres.profil_en_texte(p) == "[f-x] Formation : Licence,  (2020) [NON TERMINÉE]"

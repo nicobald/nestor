@@ -22,7 +22,9 @@ tous les jours.
 | Contrat de la semaine | Engagements signés le dimanche, notés la semaine suivante, bilan mensuel | `contrats.py` |
 | Recherche d'emploi | Fiche d'une offre, puis rapprochement avec un profil de faits sourcés | `offres.py`, `profil.py` |
 | Collecte d'offres | 59 entreprises par leurs API publiques (SmartRecruiters, Greenhouse, Ashby), tri par intitulé sans IA, distance au campus 42 le plus proche, envoi du matin avec avis 👍/👎 | `collecte.py`, `lieux.py`, `sources.toml`, `campus42.toml` |
-| CV adapté | Le modèle choisit des lignes dans le profil, le code retire ce qui n'y est pas ; PDF fabriqué sur place puis relu comme le ferait un logiciel de recrutement | `cv.py`, `cv_pdf.py` |
+| CV adapté | Le modèle choisit des lignes dans le profil et peut les redire avec les mots de l'offre ; le code retire ce qui n'est pas dans le profil. PDF fabriqué sur place, puis relu comme le ferait un logiciel de recrutement | `cv.py`, `cv_pdf.py`, `polices/` |
+| Lettre de motivation | Plan besoin, preuve, bénéfice ; le code vérifie les faits cités, les chiffres, la longueur et le style, et fait réécrire si besoin | `lettre.py` |
+| Candidature | 👍 sur une offre : CV et lettre en PDF sur Telegram, retouches à la demande, suivi. L'envoi reste fait à la main | `candidature.py` |
 | Choses en attente | Note ce qui dépend de l'utilisateur, vérifie seul qu'un site est revenu, relance sans insister | `attentes.py` |
 
 ```

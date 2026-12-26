@@ -139,3 +139,48 @@ def test_une_experience_peut_fixer_son_propre_nombre_de_lignes(p):
     s = selection(p, experiences=[cv.Bloc(id=experience["id"], faits=[f["id"] for f in experience["faits"]])])
 
     assert len(cv.controler(s, limite).experiences[0].faits) == 1
+
+
+# --- Retouches : redire une ligne avec les mots de l'offre, sans rien ajouter ---
+
+ORIGINE = "Exécution du code généré dans un conteneur Docker isolé, 15 tâches testées"
+
+
+@pytest.mark.parametrize("nouveau, acceptee", [
+    ("Isolation du code généré dans un conteneur Docker, 15 tâches testées", True),
+    ("Exécution du code dans un conteneur Docker isolé", True),                       # retirer est permis
+    ("Exécution du code dans un cluster Kubernetes isolé", False),                    # technologie ajoutée
+    ("Exécution du code généré dans un conteneur Docker isolé, 150 tâches testées", False),   # chiffre changé
+    ("Sandboxing SIEM du code généré dans un conteneur Docker", False),               # mot-clé de l'offre plaqué
+    ("Exécution du code généré dans un conteneur Docker isolé " + "et bien plus encore " * 6, False),
+    ("   ", False),
+])
+def test_une_retouche_ne_peut_rien_ajouter(nouveau, acceptee):
+    termes = {"Docker", "Kubernetes", "Python", "SIEM"}
+
+    assert cv.retouche_acceptable(nouveau, ORIGINE, ["Python", "Docker"], termes) is acceptee
+
+
+def test_une_techno_du_projet_peut_etre_nommee_dans_la_retouche():
+    assert cv.retouche_acceptable("Exécution du code Python dans un conteneur Docker isolé", ORIGINE,
+                                  ["Python", "Docker"], {"Python", "Docker"})
+
+
+def test_une_retouche_acceptee_remplace_la_ligne_dans_le_cv(p):
+    fait = p["projets"][0]["faits"][0]
+    s = selection(p, reformulations=[cv.Reformulation(fait=fait["id"], texte=fait["texte"][:-3])])
+
+    controlee = cv.controler(s, p)
+
+    assert f"- {fait['texte'][:-3]}\n" in cv.en_texte(controlee, p) + "\n"
+    assert f"- {fait['texte']}\n" not in cv.en_texte(controlee, p) + "\n"
+
+
+def test_une_retouche_refusee_ou_sur_un_fait_non_retenu_laisse_la_ligne_du_profil(p):
+    fait, autre = p["projets"][0]["faits"][0], p["projets"][0]["faits"][-1]
+    s = selection(p, reformulations=[cv.Reformulation(fait=fait["id"], texte=fait["texte"] + " pour 9000 clients"),
+                                     cv.Reformulation(fait=autre["id"] + "-absent", texte="Autre chose")])
+
+    controlee = cv.controler(s, p)
+
+    assert controlee.reformulations == [] and f"- {fait['texte']}" in cv.en_texte(controlee, p)

@@ -34,7 +34,10 @@ import httpx
 from dotenv import dotenv_values
 
 import attentes
+import candidature
 import collecte
+import profil
+from datetime import date
 import veille
 
 config = dotenv_values(".env")
@@ -57,6 +60,37 @@ verrou_notif = threading.Lock()
 def tg(methode: str, **params) -> dict:
     """Un appel à l'API Telegram (https://core.telegram.org/bots/api)."""
     return telegram.post(f"{TELEGRAM}/{methode}", json=params).json()
+
+
+def envoyer_fichier(fichier: Path) -> None:
+    """Envoie un document (PDF) dans la conversation."""
+    with fichier.open("rb") as contenu:
+        telegram.post(f"{TELEGRAM}/sendDocument", data={"chat_id": MON_CHAT},
+                      files={"document": (fichier.name, contenu, "application/pdf")}, timeout=120)
+
+
+def preparer_candidature(numero: int, demande: str = "") -> None:
+    """Fabrique le CV et la lettre d'une offre et te les envoie, avec le lien pour postuler."""
+    envoyer(f"⏳ Je {'refais' if demande else 'prépare'} le CV et la lettre (une à deux minutes)…")
+    try:
+        dossier = candidature.preparer(candidature.db(), numero, profil.charger(), *candidature.modeles(),
+                                       date.today(), demande)
+    except candidature.CandidatureRefusee as e:
+        envoyer(f"⚠️ {e}")
+        return
+    for fichier in dossier["fichiers"]:
+        envoyer_fichier(fichier)
+    envoyer(candidature.message(dossier), candidature.boutons(numero))
+
+
+def proposer_candidatures() -> None:
+    """Un message par offre gardée sans dossier, avec le bouton qui lance la préparation."""
+    en_attente = collecte.gardees_sans_dossier(candidature.db())
+    if not en_attente:
+        envoyer("Aucune offre gardée n'attend son dossier.")
+    for numero, note, entreprise, intitule in en_attente:
+        envoyer(f"[{note}/100] {entreprise}\n{intitule}",
+                [[{"text": "📨 Préparer le CV et la lettre", "callback_data": f"of+:{numero}"}]])
 
 
 def envoyer(texte: str, boutons: list[list[dict]] | None = None) -> None:
@@ -131,6 +165,17 @@ def decider(id_validation: str, decision: dict) -> None:
 
 def traiter_texte(texte: str) -> None:
     fil = etat["fil"]
+    if etat.get("edition") and not texte.startswith("/"):     # tu viens d'appuyer sur « ✏️ Modifier »
+        numero = etat.pop("edition")
+        ETAT.write_text(json.dumps(etat))
+        preparer_candidature(numero, texte)
+        return
+    if texte == "/candidatures":
+        envoyer(candidature.texte_etat(candidature.db()))
+        return
+    if texte == "/postuler":                  # les offres gardées (👍) qui n'ont pas encore de dossier
+        proposer_candidatures()
+        return
     if texte == "/nouveau":
         etat["fil"] = f"telegram-{datetime.now():%Y%m%d-%H%M%S}"
         ETAT.write_text(json.dumps(etat))
@@ -220,6 +265,20 @@ def traiter_bouton(bouton: dict) -> None:
         collecte.donner_avis(int(reste), 1 if choix == "of+" else -1)
         tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"],
            text=msg["text"] + ("\n\n→ 👍 gardée" if choix == "of+" else "\n\n→ 👎"))
+        if choix == "of+":                    # 👍 = « prépare ma candidature »
+            preparer_candidature(int(reste))
+        return
+    if choix in {"ca+", "ca-", "cam"}:        # suite d'une candidature préparée
+        if choix == "cam":
+            etat["edition"] = int(reste)
+            ETAT.write_text(json.dumps(etat))
+            envoyer("✏️ Dis-moi ce qu'il faut changer dans le CV ou la lettre, en un message. "
+                    "Par exemple : « mets tel projet en premier et raccourcis le dernier paragraphe ».")
+            return
+        nouvel_etat = "envoyée" if choix == "ca+" else "abandonnée"
+        candidature.marquer(candidature.db(), int(reste), nouvel_etat, date.today())
+        tg("editMessageReplyMarkup", chat_id=MON_CHAT, message_id=msg["message_id"])
+        envoyer("✅ Noté : candidature envoyée." if choix == "ca+" else "🗑️ Candidature abandonnée.")
         return
     # On retire les boutons du message pour ne pas pouvoir appuyer deux fois.
     oui = choix in {"o", "po"}

@@ -74,7 +74,9 @@ def test_un_cv_trop_long_est_signale(texte):
     long = texte + "\n" + "\n".join(f"- Ligne de remplissage numéro {n} pour dépasser la page" for n in range(90))
     html = cv_pdf.en_html(texte).replace("</body>", "".join(f"<p>Ligne de remplissage {n}</p>" for n in range(90)) + "</body>")
 
-    assert cv_pdf.verifier(cv_pdf.en_pdf(html), texte) == [f"3 pages au lieu de {cv_pdf.PAGES_MAX}"] and long
+    defauts = cv_pdf.verifier(cv_pdf.en_pdf(html), texte)
+
+    assert len(defauts) == 1 and defauts[0].endswith(f"pages au lieu de {cv_pdf.PAGES_MAX}") and long
 
 
 def blocs(*tailles):
@@ -143,3 +145,18 @@ def test_l_en_tete_d_un_bloc_est_coupe_au_bon_endroit(ligne, titre, detail):
 def test_un_mot_a_trait_d_union_ne_peut_pas_etre_coupe_en_fin_de_ligne():
     assert cv_pdf._h("orchestration multi-agents & RAG") == (
         'orchestration <span class="nb">multi-agents</span> &amp; RAG')
+
+
+def test_la_lettre_en_pdf_garde_ses_paragraphes_et_tient_en_une_page():
+    texte = "Camille Exemple\ncamille@exemple.fr\n\nObjet : Candidature\n\nMadame, Monsieur,\n\nPremier paragraphe multi-agents.\n\nSecond.\n\nCamille Exemple"
+
+    html = cv_pdf.lettre_en_html(texte)
+
+    assert html.count("<p>") == 5 and '<span class="nb">multi-agents</span>' in html
+    assert cv_pdf.pages(cv_pdf.en_pdf(html)) == 1
+
+
+def test_les_titres_de_paragraphe_de_la_lettre_sont_en_gras():
+    html = cv_pdf.lettre_en_html("Camille\nmail\n\n**Votre besoin.** Ma preuve & plus.")
+
+    assert "<strong>Votre besoin.</strong> Ma preuve &amp; plus." in html

@@ -133,7 +133,8 @@ def profil_en_texte(p: dict) -> str:
     """Le profil tel que le modèle le lit : une ligne par fait, précédée de son identifiant."""
     lignes = []
     for f in p.get("formations", []):
-        lignes.append(f"[{f['id']}] Formation : {f['titre']}, {f.get('etablissement', '')} ({f.get('fin', '')})")
+        note = f" [{f['note_redaction']}]" if f.get("note_redaction") else ""
+        lignes.append(f"[{f['id']}] Formation : {f['titre']}, {f.get('etablissement', '')} ({f.get('fin', '')}){note}")
     for rubrique in profil_maitre.RUBRIQUES_A_FAITS:
         for e in p.get(rubrique, []):
             nom = e.get("nom") or f"{e.get('poste')} chez {e.get('employeur')}"
