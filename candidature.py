@@ -67,7 +67,7 @@ def preparer(c: sqlite3.Connection, numero: int, p: dict, modele_cv, modele_lett
     selection = cv_pdf.ajuster(cv.choisir(fiche, p, modele_cv, demandes), p)
     la_lettre, alertes = lettre.ecrire(fiche, resultat.get("trous", []), p, modele_lettre, demandes)
     fichiers, defauts = ecrire_fichiers(numero, selection, la_lettre, p, entreprise, dossier or cv_pdf.DOSSIER)
-    alertes = defauts + alertes + [f"preuve non reprise dans le CV : {i}" for i in cv.preuves_oubliees(selection, resultat["rapprochement"])]
+    alertes = defauts + alertes + [f"preuve non reprise dans le CV : {i}" for i in cv.preuves_oubliees(selection, resultat["rapprochement"], p)]
 
     c.execute("INSERT INTO candidatures (offre, etat, selection, lettre, alertes, demandes, creee_le, modifiee_le) "
               "VALUES (?, 'prête', ?, ?, ?, ?, ?, ?) ON CONFLICT(offre) DO UPDATE SET etat = 'prête', selection = excluded.selection, "

@@ -212,13 +212,14 @@ def en_texte(selection: Selection, p: dict) -> str:
     return "\n".join(lignes)
 
 
-def preuves_oubliees(selection: Selection, rapprochement: dict) -> list[str]:
-    """Les faits qui prouvent une exigence de l'offre mais que la sélection n'a pas repris."""
+def preuves_oubliees(selection: Selection, rapprochement: dict, p: dict) -> list[str]:
+    """Les faits de projets ou d'expériences qui prouvent une exigence de l'offre mais que la sélection n'a pas repris.
+    Formations, langues et compétences sont toujours dans le CV : seules les lignes choisies peuvent manquer."""
     retenus = {f for bloc in selection.projets + selection.experiences for f in bloc.faits}
-    blocs = {bloc.id for bloc in selection.projets + selection.experiences}
-    cites = {preuve for ligne in rapprochement.get("lignes", []) if ligne.get("statut") == "prouvée"
+    faits = {f["id"] for bloc in p.get("projets", []) + p.get("experiences", []) for f in bloc.get("faits", [])}
+    cites = {preuve for ligne in rapprochement.get("lignes", []) if ligne.get("couverture") == "prouvée"
              for preuve in ligne.get("preuves", [])}
-    return sorted(cites - retenus - blocs)
+    return sorted((cites & faits) - retenus)
 
 
 def main(args: list[str]) -> None:
@@ -236,7 +237,7 @@ def main(args: list[str]) -> None:
     origine = profil_maitre.faits(p)
     for r in selection.reformulations:
         print(f"\n✏️  {origine.get(r.fait, r.fait)}\n → {r.texte}")
-    oubliees = preuves_oubliees(selection, resultat["rapprochement"])
+    oubliees = preuves_oubliees(selection, resultat["rapprochement"], p)
     print("\n---\nPreuves d'une exigence non reprises :", ", ".join(oubliees) if oubliees else "aucune")
 
 

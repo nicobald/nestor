@@ -20,6 +20,8 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from urllib.parse import urlsplit
+
 import httpx
 from langchain_core.tools import tool
 
@@ -53,8 +55,8 @@ def ajouter(c: sqlite3.Connection, texte: str, des_le: str, jour: date, url: str
         date.fromisoformat(des_le)
     except ValueError:
         raise AttenteRefusee(f"Date « {des_le} » illisible : il faut AAAA-MM-JJ.") from None
-    if url and not url.startswith(("http://", "https://")):
-        raise AttenteRefusee(f"Adresse « {url} » invalide : elle doit commencer par http:// ou https://.")
+    if url and not verifiable(url):
+        raise AttenteRefusee(f"Adresse « {url} » refusée : il faut une adresse https publique, courte, sans « ? » ni « # ».")
     return c.execute("INSERT INTO attentes (texte, des_le, url, creee_le) VALUES (?, ?, ?, ?)",
                      (texte.strip(), des_le, url or None, jour.isoformat())).lastrowid
 
@@ -77,11 +79,30 @@ def noter_initiative(c: sqlite3.Connection, jour: date, texte: str) -> None:
     c.execute("INSERT INTO initiatives (jour, texte) VALUES (?, ?)", (jour.isoformat(), texte))
 
 
-def repond(client: httpx.Client, url: str) -> bool:
-    """Vrai si le site répond normalement (ni erreur, ni silence)."""
+URL_MAX = 120
+
+
+def verifiable(url: str) -> bool:
+    """Une adresse que Nestor accepte d'interroger de lui-même chaque matin : https, site public nommé, courte et
+    sans paramètres. L'adresse peut venir d'une conversation : elle ne doit ni viser la machine ou le réseau local,
+    ni pouvoir emporter des données dans ses paramètres."""
     try:
-        return client.get(url, timeout=DELAI, follow_redirects=True).status_code < 400
-    except httpx.HTTPError:
+        morceaux = urlsplit(url)
+        hote = morceaux.hostname or ""
+    except ValueError:
+        return False
+    return (morceaux.scheme == "https" and len(url) <= URL_MAX and not morceaux.query and not morceaux.fragment
+            and not morceaux.username and "." in hote and not hote.replace(".", "").isdigit()
+            and ":" not in hote and not hote.endswith((".local", ".internal", ".lan", ".localhost")))
+
+
+def repond(client: httpx.Client, url: str) -> bool:
+    """Vrai si le site répond normalement (ni erreur, ni silence). Les redirections ne sont pas suivies."""
+    if not verifiable(url):
+        return False
+    try:
+        return client.get(url, timeout=DELAI, follow_redirects=False).status_code < 400
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
         return False
 
 

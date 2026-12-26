@@ -87,12 +87,14 @@ def test_une_rubrique_vide_n_est_pas_ecrite(p):
 
 
 def test_une_preuve_d_exigence_non_reprise_est_signalee(p):
-    s = cv.controler(selection(p), p)
-    retenu = s.projets[0].faits[0]
-    rapprochement = {"lignes": [{"statut": "prouvée", "preuves": [retenu, "fait-oublie"]},
-                                {"statut": "absente", "preuves": ["ignore"]}]}
+    s = cv.controler(selection(p, experiences=[]), p)
+    import offres
+    retenu, oublie = s.projets[0].faits[0], p["experiences"][0]["faits"][-1]["id"]
+    ligne = lambda couverture, preuves: offres.Ligne(exigence=0, couverture=couverture, preuves=preuves, commentaire="")
+    rapprochement = {"lignes": [ligne("prouvée", [retenu, oublie, p["formations"][0]["id"]]).model_dump(),
+                                ligne("absente", ["autre-fait"]).model_dump()]}
 
-    assert cv.preuves_oubliees(s, rapprochement) == ["fait-oublie"]
+    assert cv.preuves_oubliees(s, rapprochement, p) == [oublie]
 
 
 class FauxModele:
@@ -109,7 +111,7 @@ def test_choisir_donne_l_offre_et_le_profil_au_modele_et_controle_sa_reponse(p):
     vide = {champ: None for champ in offres.Fiche.model_fields}
     fiche = offres.Fiche(**{**vide, "entreprise": "Acme", "intitule": "Alternant SOC", "lieu": "Nice", "pays": "France",
                             "contrat": "alternance", "domaine": "cybersécurité", "missions": [], "mots_cles": ["SIEM"],
-                            "signaux": [], "teletravail_complet": False,
+                            "signaux": [], "teletravail_complet": False, "apprentissage_seulement": False,
                             "exigences": [offres.Exigence(texte="Linux", type="technique", obligatoire=True)]})
     faux = FauxModele(selection(p, competences=["inventée"]))
 

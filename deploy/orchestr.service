@@ -12,9 +12,9 @@ After=network-online.target docker.service snap.ollama.listener.service
 Wants=network-online.target docker.service
 
 [Service]
-User=nico
-WorkingDirectory=/mnt/c/Users/Doudou/Documents/orchestr
-ExecStart=/home/nico/.local/bin/uv run uvicorn service:app --host 127.0.0.1 --port 8765
+User=UTILISATEUR
+WorkingDirectory=/mnt/c/Users/UTILISATEUR/Documents/orchestr
+ExecStart=/home/UTILISATEUR/.local/bin/uv run uvicorn service:app --host 127.0.0.1 --port 8765
 # S'il plante (ex. pas encore de réseau pour GitHub au démarrage), on réessaie dans 30 s.
 Restart=on-failure
 RestartSec=30

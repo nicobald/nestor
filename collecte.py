@@ -174,7 +174,26 @@ def ashby(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
     } for a in annonces if retenue(a.get("title", ""))]
 
 
-LECTEURS = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "ashby": ashby}
+def lever(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
+    """https://api.lever.co/v0/postings/{entreprise}?mode=json : la liste complète, texte compris."""
+    annonces = _json(client, f"https://api.lever.co/v0/postings/{ident}?mode=json")
+    annonces = annonces if isinstance(annonces, list) else []
+    def texte(a: dict) -> str:
+        listes = "\n\n".join(f"{l.get('text', '')}\n{en_texte(l.get('content', ''))}" for l in a.get("lists", []))
+        return "\n\n".join(x for x in (a.get("descriptionPlain", ""), listes, a.get("additionalPlain", "")) if x.strip())
+    return len(annonces), [{
+        "url": a.get("hostedUrl", ""),
+        "entreprise": ident.capitalize(),
+        "intitule": a["text"],
+        "lieu": (a.get("categories") or {}).get("location", ""),
+        "contrat": (a.get("categories") or {}).get("commitment", ""),
+        "publie_le": date.fromtimestamp(a["createdAt"] / 1000).isoformat() if a.get("createdAt") else "",
+        "a_distance": a.get("workplaceType") == "remote",
+        "texte": texte(a),
+    } for a in annonces if retenue(a.get("text", ""))]
+
+
+LECTEURS = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "ashby": ashby, "lever": lever}
 
 
 def charger_sources(fichier: Path | None = None) -> list[dict]:
@@ -203,10 +222,14 @@ def localiser(c: sqlite3.Connection, points: list, client: httpx.Client, jour: s
     """Calcule, pour chaque offre pas encore située, le campus 42 le plus proche. Rend le nombre d'offres situées."""
     situees = 0
     cache = lieux.db_dans(c)
+    if not points:                      # campus non situés (panne) : on ne classe rien, on réessaiera demain
+        return 0
     for (lieu,) in c.execute("SELECT DISTINCT lieu FROM offres WHERE localisee_le IS NULL").fetchall():
         proche = None
         if not lieux.sans_ville(lieu or ""):
             point = lieux.coordonnees(cache, lieu, client, jour, pause)
+            if not point and not cache.execute("SELECT 1 FROM lieux WHERE texte = ?", (lieu,)).fetchone():
+                continue                # recherche en panne (rien de gardé en base) : l'offre reste « à situer »
             proche = lieux.campus_proche(point, points) if point else None
         campus, km = proche if proche else (None, None)
         situees += c.execute("UPDATE offres SET campus = ?, distance_km = ?, localisee_le = ? "
@@ -244,8 +267,9 @@ def collecter(c: sqlite3.Connection, entreprises: list[dict], client: httpx.Clie
             publiees, gardees = LECTEURS[e["ats"]](client, e["id"])
             bilan.append({"source": source, "publiees": publiees, "retenues": len(gardees),
                           "nouvelles": enregistrer(c, source, gardees, jour), "erreur": ""})
-        except SourceEnPanne as erreur:
-            bilan.append({"source": source, "publiees": 0, "retenues": 0, "nouvelles": 0, "erreur": str(erreur)})
+        except Exception as erreur:     # panne réseau ou réponse inattendue : signalée, les autres sources continuent
+            bilan.append({"source": source, "publiees": 0, "retenues": 0, "nouvelles": 0,
+                          "erreur": f"{type(erreur).__name__} : {erreur}"})
     return bilan
 
 
@@ -267,7 +291,23 @@ def classement(c: sqlite3.Connection) -> list[tuple]:
                      "WHERE notee_le IS NOT NULL ORDER BY fiable DESC, note DESC, publie_le DESC").fetchall()
 
 
-def a_envoyer(c: sqlite3.Connection, combien: int = ENVOIS_PAR_MATIN) -> list[dict]:
+def signable(offre: dict, contrat_alternance: str) -> bool:
+    """Faux pour une alternance réservée à l'apprentissage quand son contrat à lui est la professionnalisation
+    (l'apprentissage s'arrête à 29 ans révolus) : inutile de lui montrer un contrat qu'il ne peut pas signer."""
+    fiche = json.loads(offre["resultat"])["fiche"]
+    return not (fiche.get("apprentissage_seulement") and "apprentissage" not in contrat_alternance)
+
+
+def contrat_du_profil() -> str:
+    """Le contrat d'alternance qu'il peut signer, d'après son profil ; « apprentissage » si rien n'est dit."""
+    import profil as profil_maitre
+    try:
+        return profil_maitre.charger().get("recherche", {}).get("contrat_alternance", "apprentissage")
+    except profil_maitre.ProfilInvalide:
+        return "apprentissage"
+
+
+def a_envoyer(c: sqlite3.Connection, combien: int = ENVOIS_PAR_MATIN, contrat_alternance: str = "apprentissage") -> list[dict]:
     """Les meilleures offres jamais envoyées : note fiable, au-dessus du seuil, à portée d'un campus."""
     lignes = c.execute(
         "SELECT rowid, note, entreprise, intitule, lieu, campus, distance_km, url, resultat, a_distance, publie_le "
@@ -277,6 +317,7 @@ def a_envoyer(c: sqlite3.Connection, combien: int = ENVOIS_PAR_MATIN) -> list[di
     for offre in candidates:
         offre["contrat"] = json.loads(offre["resultat"])["fiche"].get("contrat", "")
         offre["atouts"] = atouts(offre)
+    candidates = [o for o in candidates if signable(o, contrat_alternance)]
     candidates.sort(key=lambda o: o["publie_le"] or "", reverse=True)       # à égalité, la plus récente
     candidates.sort(key=lambda o: (RANG_CONTRAT.get(o["contrat"], 1), -(o["note"] + bonus(o["atouts"]))))
     return candidates[:combien]
@@ -317,7 +358,7 @@ def message(offre: dict) -> str:
 
 def envoyer_matin(c: sqlite3.Connection, bilan: list[dict], jour: str, sortie) -> int:
     """Envoie le bilan du jour puis une offre par message, avec ses deux boutons. Rend le nombre d'offres envoyées."""
-    choisies = a_envoyer(c)
+    choisies = a_envoyer(c, contrat_alternance=contrat_du_profil())
     pannes = [b["source"] for b in bilan if b["erreur"]]
     attente = c.execute(f"SELECT count(*) FROM offres WHERE notee_le IS NULL AND {A_PORTEE}").fetchone()[0]
     entete = (f"💼 Offres du jour : {sum(b['nouvelles'] for b in bilan)} nouvelles, {len(choisies)} à regarder."
@@ -375,7 +416,9 @@ def installer() -> None:
 def matin(sans_envoi: bool, jour: str) -> None:
     c = db()
     with httpx.Client(headers={"User-Agent": "collecteur-offres/1.0"}, follow_redirects=True) as client:
-        bilan = collecter(c, charger_sources(), client, jour)
+        import sites                    # importé ici : sites.py s'appuie sur ce module
+        bilan = (collecter(c, charger_sources(), client, jour) + sites.collecter(c, sites.charger_sites(), client, jour)
+                 + sites.collecter_flux(c, sites.charger_flux(), client, jour))
         points = lieux.points_des_campus(lieux.db_dans(c), lieux.charger_campus(), client, jour)
         localiser(c, points, client, jour)
     _afficher_bilan(bilan)
@@ -441,10 +484,11 @@ def main(args: list[str]) -> None:
         except (OSError, ValueError) as e:
             raise SystemExit(f"❌ {e}")
         with httpx.Client(headers={"User-Agent": "collecteur-offres/1.0"}, follow_redirects=True) as client:
-            if commande == "sources":       # base en mémoire : on regarde sans rien enregistrer
-                _afficher_bilan(collecter(db(Path(":memory:")), entreprises, client, jour))
-            else:
-                _afficher_bilan(collecter(db(), entreprises, client, jour))
+            import sites
+            base = db(Path(":memory:")) if commande == "sources" else db()   # « sources » : on regarde sans enregistrer
+            _afficher_bilan(collecter(base, entreprises, client, jour)
+                            + sites.collecter(base, sites.charger_sites(), client, jour)
+                            + sites.collecter_flux(base, sites.charger_flux(), client, jour))
     elif commande == "matin":
         try:
             matin("--sans-envoi" in args, jour)

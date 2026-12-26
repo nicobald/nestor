@@ -13,7 +13,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=nico
-WorkingDirectory=/mnt/c/Users/Doudou/Documents/orchestr
-ExecStart=/home/nico/.local/bin/uv run python veille.py
+User=UTILISATEUR
+WorkingDirectory=/mnt/c/Users/UTILISATEUR/Documents/orchestr
+ExecStart=/home/UTILISATEUR/.local/bin/uv run python veille.py
 Environment=PYTHONUNBUFFERED=1

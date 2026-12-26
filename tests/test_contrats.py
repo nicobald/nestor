@@ -84,7 +84,7 @@ def test_a_juger_ne_rend_que_les_semaines_commencees_sans_resultat(c):
 def test_bilan_calcule_le_taux_sur_les_engagements_juges(c):
     contrats.signer(c, ["A", "B", "C"], date(2026, 12, 6))  # semaine du 7 décembre
     a, b, _ = (e["id"] for e in contrats.de_la_semaine(c, "2026-12-07"))
-    contrats.juger(c, a, True, "fait avec Bell")
+    contrats.juger(c, a, True, "fait le matin")
     contrats.juger(c, b, False, "soirée YouTube")
 
     bilan = contrats.bilan(c, "2026-12")

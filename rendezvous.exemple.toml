@@ -1,0 +1,26 @@
+# Les moments où Nestor prend la parole tout seul (voir initiative.py).
+# Copier ce fichier en rendezvous.toml, l'adapter, puis : uv run python initiative.py installer
+#
+# [nom]                 minuscules, chiffres, tirets
+# quand      = horaire systemd (vérifier avec : systemd-analyze calendar "Mon..Fri 16:30")
+# consigne   = ce que Nestor doit te dire (c'est lui qui rédige)
+# rattrapage = true pour envoyer au démarrage suivant un rendez-vous manqué (PC éteint)
+
+[contrat]
+quand = "Sun 17:30"
+rattrapage = true
+consigne = """
+C'est dimanche : le contrat de la semaine. Écris-lui comme un collègue de bureau sympa, messages courts.
+1. Appelle voir_contrat. S'il reste des engagements à noter, demande-lui pour chacun s'il l'a tenu (oui ou non) \
+et pourquoi, en une phrase. Note chaque réponse.
+2. Ensuite seulement, demande-lui ses 2 ou 3 engagements non négociables pour la semaine qui vient (pas plus de 3), \
+chacun vérifiable par oui ou par non.
+3. Quand il les a donnés, appelle signer_contrat : il signera avec le bouton."""
+
+[bilan]
+quand = "*-*-01 18:00"
+rattrapage = true
+consigne = """
+C'est le 1er du mois : le bilan des contrats. Appelle bilan_contrats avec mois_precedent à vrai.
+Donne-lui en cinq lignes maximum : le taux de réussite, ce qui a tenu, et les causes d'échec qui reviennent. \
+Pas de morale."""

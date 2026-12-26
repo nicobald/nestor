@@ -186,3 +186,88 @@ id = "docker"
 [[entreprises]]
 ats = "ashby"
 id = "langdock"
+
+# Ajoutées le 26/12/2026 : Côte d'Azur et Suisse (identifiants testés ce jour-là).
+[[entreprises]]
+ats = "smartrecruiters"
+id = "CERN"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Nexthink"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Scalian"
+[[entreprises]]
+ats = "greenhouse"
+id = "scandit"
+[[entreprises]]
+ats = "greenhouse"
+id = "symphony"
+[[entreprises]]
+ats = "greenhouse"
+id = "isomorphiclabs"
+[[entreprises]]
+ats = "greenhouse"
+id = "anthropic"
+[[entreprises]]
+ats = "ashby"
+id = "deepjudge"
+[[entreprises]]
+ats = "ashby"
+id = "ethon"
+[[entreprises]]
+ats = "ashby"
+id = "frontify"
+[[entreprises]]
+ats = "ashby"
+id = "getyourguide"
+[[entreprises]]
+ats = "ashby"
+id = "openai"
+
+# --- Sites carrières sans API : plan du site + une page par offre (sites.py). Ajoutés le 26/12/2026.
+[[sites]]
+nom = "Amadeus"
+sitemap = "https://amadeus.wd502.myworkdayjobs.com/jobs/siteMap.xml"
+filtre = "/job/(Nice|Sophia|Villeneuve)"
+pause = 5
+
+[[sites]]
+nom = "Arm"
+sitemap = "https://careers.arm.com/sitemap.xml"
+filtre = "/job/sophia-antipolis/"
+
+# Offres du Service de l'Emploi de Monaco. Les intitulés y sont en français, sans le niveau : on trie sur le métier.
+[[sites]]
+nom = "Monaco"
+sitemap = "https://monservicepublic.gouv.mc/sitemap-1.xml"
+filtre = "/consulter-les-offres-d-emploi/"
+mots = "informati|developpeur-(de-)?(logiciel|web|full|back|front)|logiciel|reseau|systemes?-d-information|administrateur-systeme|cyber|securite-(informatique|des-systemes)|data|devops|intelligence-artificielle|helpdesk|-it-|-ia-"
+sauf = "confirme|responsable|commercial|incendie|alumni|chef-de"
+lieu = "Monaco"
+
+# --- Suisse (26/12/2026). Lever : API publique des offres de l'employeur.
+[[entreprises]]
+ats = "lever"
+id = "sonarsource"
+[[entreprises]]
+ats = "lever"
+id = "anybotics"
+[[entreprises]]
+ats = "lever"
+id = "swissborg"
+
+# Flux RSS de deux sites d'annonces informatiques suisses. Conditions d'utilisation non lues : lecture du flux
+# public seulement, une fois par jour.
+[[flux]]
+nom = "swissdevjobs"
+rss = "https://swissdevjobs.ch/rss"
+pays = "Suisse"
+villes = ["Zürich", "Zurich", "Lausanne", "Genève", "Geneva", "Genf", "Bern", "Basel", "Winterthur", "Luzern", "Zug", "St. Gallen", "Lugano", "Neuchâtel", "Fribourg", "Baden"]
+
+[[flux]]
+nom = "ictjobs"
+rss = "https://ictjobs.ch/sitemap.rss"
+pays = "Suisse"
+pages = true
+villes = ["Zürich", "Zurich", "Lausanne", "Genève", "Geneva", "Genf", "Bern", "Basel", "Winterthur", "Luzern", "Zug", "St. Gallen", "Lugano", "Neuchâtel", "Fribourg", "Baden"]

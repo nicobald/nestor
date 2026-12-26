@@ -133,8 +133,8 @@ def test_ajuster_evite_une_derniere_page_presque_vide(monkeypatch):
 
 
 @pytest.mark.parametrize("ligne, titre, detail", [
-    ("Vendeur, Sixt, Monaco (2021 - 2025 (4 ans))", "Vendeur, Sixt, Monaco", "(2021 - 2025 (4 ans))"),
-    ("Maître-nageur (saisonnier), Camping (2016 - 2019)", "Maître-nageur (saisonnier), Camping", "(2016 - 2019)"),
+    ("Vendeur, Acme, Lyon (2021 - 2025 (4 ans))", "Vendeur, Acme, Lyon", "(2021 - 2025 (4 ans))"),
+    ("Serveur (saisonnier), Restaurant (2016 - 2019)", "Serveur (saisonnier), Restaurant", "(2016 - 2019)"),
     ("Nestor (depuis 2026) : Python, MCP", "Nestor", "(depuis 2026) : Python, MCP"),
     ("Sans parenthèse", "Sans parenthèse", ""),
 ])

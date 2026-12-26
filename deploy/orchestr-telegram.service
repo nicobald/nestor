@@ -11,9 +11,9 @@ After=network-online.target orchestr.service
 Wants=network-online.target orchestr.service
 
 [Service]
-User=nico
-WorkingDirectory=/mnt/c/Users/Doudou/Documents/orchestr
-ExecStart=/home/nico/.local/bin/uv run python telegram_bot.py
+User=UTILISATEUR
+WorkingDirectory=/mnt/c/Users/UTILISATEUR/Documents/orchestr
+ExecStart=/home/UTILISATEUR/.local/bin/uv run python telegram_bot.py
 # S'il plante (ex. pas encore de réseau), on réessaie dans 30 s.
 Restart=on-failure
 RestartSec=30

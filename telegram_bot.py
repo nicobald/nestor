@@ -62,11 +62,21 @@ def tg(methode: str, **params) -> dict:
     return telegram.post(f"{TELEGRAM}/{methode}", json=params).json()
 
 
+class EnvoiRefuse(RuntimeError):
+    """Telegram n'a pas accepté un message ou un fichier : rien ne doit être marqué comme envoyé."""
+
+
+def _accepte(reponse: dict, quoi: str) -> None:
+    if not reponse.get("ok"):
+        raise EnvoiRefuse(f"Telegram a refusé {quoi} : {reponse.get('description', 'sans explication')}")
+
+
 def envoyer_fichier(fichier: Path) -> None:
     """Envoie un document (PDF) dans la conversation."""
     with fichier.open("rb") as contenu:
-        telegram.post(f"{TELEGRAM}/sendDocument", data={"chat_id": MON_CHAT},
-                      files={"document": (fichier.name, contenu, "application/pdf")}, timeout=120)
+        reponse = telegram.post(f"{TELEGRAM}/sendDocument", data={"chat_id": MON_CHAT},
+                                files={"document": (fichier.name, contenu, "application/pdf")}, timeout=120)
+    _accepte(reponse.json(), f"le fichier {fichier.name}")
 
 
 def preparer_candidature(numero: int, demande: str = "") -> None:
@@ -100,7 +110,7 @@ def envoyer(texte: str, boutons: list[list[dict]] | None = None) -> None:
         params = {"chat_id": MON_CHAT, "text": morceau}
         if boutons and n == len(morceaux) - 1:   # les boutons sous le dernier morceau
             params["reply_markup"] = {"inline_keyboard": boutons}
-        tg("sendMessage", **params)
+        _accepte(tg("sendMessage", **params), "un message")
 
 
 # --- Traduire les réponses du service en messages -----------------------------

@@ -28,7 +28,7 @@ def fiche(contrat="alternance"):
     vide = {champ: None for champ in offres.Fiche.model_fields}
     return offres.Fiche(**{**vide, "entreprise": "Acme", "intitule": "Alternant SOC", "lieu": "Nice", "pays": "France",
                            "contrat": contrat, "domaine": "cybersécurité", "missions": ["Surveiller"], "mots_cles": [],
-                           "signaux": [], "teletravail_complet": False, "entreprise_infos": "Éditeur de 300 personnes",
+                           "signaux": [], "teletravail_complet": False, "apprentissage_seulement": False, "entreprise_infos": "Éditeur de 300 personnes",
                            "exigences": [offres.Exigence(texte="Linux", type="technique", obligatoire=True)]})
 
 
@@ -169,3 +169,11 @@ def test_la_lettre_ne_propose_pas_de_presenter_un_projet(p, chute, signalee):
     _, alertes = lettre.controler(une_lettre(p, texte=chute + " " + ASSEZ_LONG), p, "offre")
 
     assert bool(alertes) is signalee
+
+
+def test_les_tournures_de_diplome_obtenu_sont_reperees_et_il_y_aura_ne_l_est_pas():
+    assert lettre.DIPLOME_AFFIRME.search("Ma licence de psychologie obtenue en 2020")
+    assert lettre.DIPLOME_AFFIRME.search("J'ai validé ma licence")
+    assert not lettre.DIPLOME_AFFIRME.search("J'ai suivi une licence de psychologie")
+    assert not lettre.PRONOM_Y.search("Il y aura du travail, il y avait une équipe, il y a un besoin.")
+    assert lettre.PRONOM_Y.search("J'y ai travaillé")

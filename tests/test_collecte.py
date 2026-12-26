@@ -340,3 +340,54 @@ def test_ashby_signale_le_teletravail_complet():
                                                    "workplaceType": "Remote", "descriptionPlain": "Texte."}]}})
 
     assert collecte.ashby(reseau, "acme")[1][0]["a_distance"] is True
+
+
+def test_une_alternance_reservee_a_l_apprentissage_n_est_pas_envoyee_a_qui_ne_peut_pas_la_signer(c):
+    base_situee(c, "Antibes, France", "Antibes, France")
+    noter_avec(c, 0, 90, "alternance", apprentissage_seulement=True)
+    noter_avec(c, 1, 70, "alternance")
+
+    pro = collecte.a_envoyer(c, contrat_alternance="contrat de professionnalisation")
+
+    assert [o["note"] for o in pro] == [70]
+    assert [o["note"] for o in collecte.a_envoyer(c, contrat_alternance="apprentissage")] == [90, 70]
+
+
+def test_lever_rend_les_offres_du_domaine_avec_leur_texte_complet():
+    reseau = client({"/postings/acme": [
+        {"text": "Junior Security Engineer", "hostedUrl": "https://jobs.lever.co/acme/1", "createdAt": 1797075639173,
+         "categories": {"location": "Geneva", "commitment": "Full-Time"}, "workplaceType": "hybrid",
+         "descriptionPlain": "Le poste.", "lists": [{"text": "Profil", "content": "<li>Linux</li>"}], "additionalPlain": "En plus."},
+        {"text": "Account Director", "hostedUrl": "https://jobs.lever.co/acme/2", "categories": {}}]})
+
+    publiees, offres = collecte.lever(reseau, "acme")
+
+    assert publiees == 2 and len(offres) == 1
+    assert (offres[0]["lieu"], offres[0]["contrat"], offres[0]["a_distance"]) == ("Geneva", "Full-Time", False)
+    assert offres[0]["texte"] == "Le poste.\n\nProfil\n- Linux\n\nEn plus." and offres[0]["publie_le"].startswith("2026-12")
+
+
+def test_une_panne_de_geocodage_laisse_l_offre_a_situer_pour_le_lendemain(c):
+    collecte.enregistrer(c, "ashby:acme", [{**offre(), "lieu": "Pittsburgh, PA, United States"}], JOUR)
+    en_panne = httpx.Client(transport=httpx.MockTransport(lambda requete: httpx.Response(503)))
+
+    assert collecte.localiser(c, POINTS, en_panne, JOUR, pause=0) == 0
+    assert collecte.a_noter(c, 10) == []                    # pas située : ni notée ni envoyée
+    assert collecte.localiser(c, POINTS, nominatim(), JOUR, pause=0) == 1
+
+
+def test_sans_campus_situes_aucune_offre_n_est_classee(c):
+    collecte.enregistrer(c, "ashby:acme", [{**offre(), "lieu": "Antibes, France"}], JOUR)
+
+    assert collecte.localiser(c, [], nominatim(), JOUR, pause=0) == 0
+    assert c.execute("SELECT localisee_le FROM offres").fetchone() == (None,)
+
+
+def test_un_lecteur_qui_leve_une_erreur_imprevue_est_porte_au_bilan(c, monkeypatch):
+    def casse(client_, ident):
+        raise KeyError("title")
+    monkeypatch.setitem(collecte.LECTEURS, "ashby", casse)
+
+    bilan = collecte.collecter(c, [{"ats": "ashby", "id": "acme"}], client({}), JOUR)
+
+    assert "KeyError" in bilan[0]["erreur"]

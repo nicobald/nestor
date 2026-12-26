@@ -50,7 +50,7 @@ def c(tmp_path):
     vide = {champ: None for champ in offres.Fiche.model_fields}
     fiche = {**vide, "entreprise": "Acme", "intitule": "Alternant SOC", "lieu": "Nice", "pays": "France",
              "contrat": "alternance", "domaine": "cybersécurité", "missions": [], "mots_cles": [], "signaux": [],
-             "teletravail_complet": False, "exigences": [{"texte": "Linux", "type": "technique", "obligatoire": True}]}
+             "teletravail_complet": False, "apprentissage_seulement": False, "exigences": [{"texte": "Linux", "type": "technique", "obligatoire": True}]}
     c.execute("INSERT INTO offres (url, source, entreprise, intitule, texte, vue_le, resultat) VALUES (?, 's', 'Acme', 'Alternant SOC', 't', ?, ?)",
               ("https://exemple.fr/1", J.isoformat(), json.dumps({"fiche": fiche, "trous": ["Allemand"], "rapprochement": {"lignes": []}})))
     return c

@@ -25,9 +25,10 @@ REECRITURES = 2                      # si le contrôle trouve des défauts, le m
 MOTS_MIN = 300                       # en dessous, elle paraît expédiée (son retour du 26/12/2026)
 NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
 # Aucun diplôme n'est acquis tant que le profil ne le dit pas : ces mots-là sont une fausse déclaration.
-DIPLOME_AFFIRME = re.compile(r"\b(titulaire|diplômée?|licenciée? en|obtenu ma|obtenu une|obtenu mon|détenteur)\b", re.I)
+DIPLOME_AFFIRME = re.compile(r"\b(titulaire|diplômée?|licenciée? en|obtenu ma|obtenu une|obtenu mon|détenteur|validé (?:ma|mon|une?)"
+                             r"|(?:licence|master|diplôme|bachelor|titre)(?: \w+){0,3} (?:obtenue?|validée?|acquise?))\b", re.I)
 # Tournures qu'il trouve lourdes (26/12/2026) : le pronom « y » à toutes les sauces.
-PRONOM_Y = re.compile(r"(?<![\w-])(?:j'y|s'y|n'y|l'y|m'y|t'y|y)(?![\w-])(?! a\b| compris\b)", re.I)
+PRONOM_Y = re.compile(r"(?<![\w-])(?:j'y|s'y|n'y|l'y|m'y|t'y|y)(?![\w-])(?! a\b| compris\b| (?:aura|avait|aurait|eut|ait)\b)", re.I)
 # La chute demande un entretien pour le poste : il cherche un emploi, il ne vend pas un produit (26/12/2026).
 DEMONSTRATION = re.compile(r"\b(démonstration|démo|(?:montrer|présenter) (?:(?:mon|mes|ma|un|une|le|la|les) (?:projets?|application|outil|assistant)|[A-ZÉ]\w+))\b")
 REPRISES_MAX = 2                     # une même attaque de phrase ne revient pas plus de deux fois

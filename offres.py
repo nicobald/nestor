@@ -45,6 +45,9 @@ class Fiche(BaseModel):
     lieu: str = Field(description="Ville, ou « non précisé »")
     pays: str
     teletravail: str | None = Field(description="Ce que l'offre dit du télétravail, sinon null")
+    apprentissage_seulement: bool = Field(default=False, description="Vrai SEULEMENT si l'offre impose le contrat "
+                                          "d'apprentissage ou une limite d'âge (moins de 30 ans, 18-29 ans) sans accepter le "
+                                          "contrat de professionnalisation. « Alternance » sans précision = faux")
     teletravail_complet: bool = Field(default=False, description="Vrai SEULEMENT si l'offre dit que le poste peut se faire "
                                       "entièrement à distance (full remote). Hybride ou quelques jours par semaine = faux")
     contrat: Literal["alternance", "stage", "CDI", "CDD", "étudiant salarié", "autre", "non précisé"] = Field(

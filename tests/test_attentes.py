@@ -137,3 +137,16 @@ def test_les_outils_de_l_orchestrateur_notent_montrent_et_ferment(tmp_path, monk
     assert attentes.cloturer_attente.invoke({"numero": 1}) == "Attente 1 fermée."
     assert attentes.cloturer_attente.invoke({"numero": 1}).startswith("Refusé")
     assert attentes.noter_attente.invoke({"texte": "x", "des_le": "demain"}).startswith("Refusé")
+
+
+@pytest.mark.parametrize("url", ["http://exemple.fr", "https://127.0.0.1/x", "https://localhost/x", "https://nas.local/",
+                                 "https://exemple.fr/?d=secret", "https://exemple.fr/#x", "https://[", "https://[::1]/",
+                                 "https://exemple.fr/" + "a" * 200])
+def test_une_adresse_locale_non_chiffree_ou_a_parametres_n_est_ni_notee_ni_interrogee(c, url):
+    with pytest.raises(attentes.AttenteRefusee):
+        attentes.ajouter(c, "Créer le compte", "2027-01-04", J, url=url)
+    assert attentes.repond(reseau(200), url) is False
+
+
+def test_une_adresse_publique_en_https_est_acceptee():
+    assert attentes.verifiable("https://api.apprentissage.beta.gouv.fr/api/healthcheck")
