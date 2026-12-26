@@ -1,0 +1,188 @@
+# Les entreprises dont le collecteur lit les offres (voir collecte.py).
+# Les trois logiciels de recrutement ci-dessous ont une API publique, sans clé ni inscription.
+#   ats = "smartrecruiters" | "greenhouse" | "ashby"
+#   id  = l'identifiant de l'entreprise dans l'adresse de sa page d'offres
+# Vérifier qu'une source répond encore : uv run python collecte.py sources
+# Liste vérifiée le 25/12/2026.
+
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Devoteam"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "SopraSteria1"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Wavestone1"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "BoschGroup"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Alten"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Advens"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Sia"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Ubisoft2"
+
+[[entreprises]]
+ats = "greenhouse"
+id = "celonis"
+[[entreprises]]
+ats = "greenhouse"
+id = "datadog"
+[[entreprises]]
+ats = "greenhouse"
+id = "dataiku"
+[[entreprises]]
+ats = "greenhouse"
+id = "algolia"
+[[entreprises]]
+ats = "greenhouse"
+id = "mirakl"
+
+[[entreprises]]
+ats = "ashby"
+id = "alan"
+[[entreprises]]
+ats = "ashby"
+id = "doctolib"
+[[entreprises]]
+ats = "ashby"
+id = "qonto"
+[[entreprises]]
+ats = "ashby"
+id = "ledger"
+[[entreprises]]
+ats = "ashby"
+id = "filigran"
+[[entreprises]]
+ats = "ashby"
+id = "dust"
+[[entreprises]]
+ats = "ashby"
+id = "owkin"
+[[entreprises]]
+ats = "ashby"
+id = "nabla"
+[[entreprises]]
+ats = "ashby"
+id = "escape"
+[[entreprises]]
+ats = "ashby"
+id = "pennylane"
+[[entreprises]]
+ats = "ashby"
+id = "photoroom"
+[[entreprises]]
+ats = "ashby"
+id = "poolside"
+[[entreprises]]
+ats = "ashby"
+id = "lovable"
+
+# Ajoutées le 25/12/2026 (recherche de sources, identifiants testés ce jour-là).
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Inetum2"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Talan"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Meritis"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Magellan"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Veolia"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Accor"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Keyrus"
+[[entreprises]]
+ats = "greenhouse"
+id = "shifttechnology"
+[[entreprises]]
+ats = "greenhouse"
+id = "helsing"
+[[entreprises]]
+ats = "greenhouse"
+id = "proton"
+[[entreprises]]
+ats = "greenhouse"
+id = "adyen"
+[[entreprises]]
+ats = "greenhouse"
+id = "n26"
+[[entreprises]]
+ats = "greenhouse"
+id = "cloudflare"
+[[entreprises]]
+ats = "greenhouse"
+id = "elastic"
+[[entreprises]]
+ats = "greenhouse"
+id = "gitlab"
+[[entreprises]]
+ats = "greenhouse"
+id = "mongodb"
+[[entreprises]]
+ats = "greenhouse"
+id = "tanium"
+[[entreprises]]
+ats = "greenhouse"
+id = "sumup"
+[[entreprises]]
+ats = "greenhouse"
+id = "hellofresh"
+[[entreprises]]
+ats = "ashby"
+id = "mistral.ai"
+[[entreprises]]
+ats = "ashby"
+id = "hcompany"
+[[entreprises]]
+ats = "ashby"
+id = "Linkup"
+[[entreprises]]
+ats = "ashby"
+id = "backmarket"
+[[entreprises]]
+ats = "ashby"
+id = "snyk"
+[[entreprises]]
+ats = "ashby"
+id = "cohere"
+[[entreprises]]
+ats = "ashby"
+id = "elevenlabs"
+[[entreprises]]
+ats = "ashby"
+id = "n8n"
+[[entreprises]]
+ats = "ashby"
+id = "deepl"
+[[entreprises]]
+ats = "ashby"
+id = "wayve"
+[[entreprises]]
+ats = "ashby"
+id = "parloa"
+[[entreprises]]
+ats = "ashby"
+id = "synthesia"
+[[entreprises]]
+ats = "ashby"
+id = "docker"
+[[entreprises]]
+ats = "ashby"
+id = "langdock"

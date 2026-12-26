@@ -1,0 +1,603 @@
+# Campus du réseau 42 - relevé du 2026-12-25
+# Sources : https://www.42network.org/campus-sitemap.xml et pages /campus/<nom>/ (58 pages),
+#   https://en.wikipedia.org/wiki/42_(school), https://fr.wikipedia.org/wiki/42_(%C3%A9coles),
+#   sites des campus (test d'accès), recherches web, archive.org (42london.com).
+# "site du campus" = le site répond et ne montre pas d'avis de fermeture en page d'accueil (contrôle automatique).
+# Un champ doute signale une information à confirmer.
+
+[[campus]]
+nom = "42 Tirana"
+ville = "Tirana"
+pays = "Albanie"
+code_pays = "al"
+variantes = ["Tirana", "Tiranë"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Luanda"
+ville = "Luanda"
+pays = "Angola"
+code_pays = "ao"
+variantes = ["Luanda", "Loanda"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Yerevan"
+ville = "Yerevan"
+pays = "Arménie"
+code_pays = "am"
+variantes = ["Yerevan", "Erevan", "Երևան", "Ереван"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Vienna"
+ville = "Vienne"
+pays = "Autriche"
+code_pays = "at"
+variantes = ["Wien", "Vienna", "Vienne", "Viena"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Wels"
+ville = "Wels"
+pays = "Autriche"
+code_pays = "at"
+variantes = ["Wels"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Antwerp"
+ville = "Anvers"
+pays = "Belgique"
+code_pays = "be"
+variantes = ["Antwerpen", "Antwerp", "Anvers", "Amberes"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Brussels"
+ville = "Bruxelles"
+pays = "Belgique"
+code_pays = "be"
+variantes = ["Bruxelles", "Brussels", "Brussel", "Brüssel", "Bruselas"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Belo Horizonte"
+ville = "Belo Horizonte"
+pays = "Brésil"
+code_pays = "br"
+variantes = ["Belo Horizonte", "BH"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en"
+doute = "listé par le réseau et Wikipédia, mais le domaine 42bh.org.br sert désormais la page de 42 São Paulo ; aucune annonce de fermeture trouvée"
+
+[[campus]]
+nom = "42 São Paulo"
+ville = "São Paulo"
+pays = "Brésil"
+code_pays = "br"
+variantes = ["São Paulo", "Sao Paulo"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Rio"
+ville = "Rio de Janeiro"
+pays = "Brésil"
+code_pays = "br"
+variantes = ["Rio de Janeiro", "Rio"]
+statut = "fermé"
+source = "42network.org + wikipedia-en + communiqué 42.rio/comunicado (vu via moteur de recherche)"
+doute = "activités en présentiel arrêtées le 3 septembre 2026, formation uniquement à distance ; le réseau et Wikipédia le listent encore ; communiqué non relu directement (domaine non résolu)"
+
+[[campus]]
+nom = "42 Prague"
+ville = "Prague"
+pays = "Tchéquie"
+code_pays = "cz"
+variantes = ["Praha", "Prague", "Prag", "Praga"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Angoulême"
+ville = "Angoulême"
+pays = "France"
+code_pays = "fr"
+variantes = ["Angoulême", "Angouleme"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Le Havre"
+ville = "Le Havre"
+pays = "France"
+code_pays = "fr"
+variantes = ["Le Havre", "Havre"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Lyon"
+ville = "Lyon"
+pays = "France"
+code_pays = "fr"
+variantes = ["Lyon", "Lyons", "Charbonnières-les-Bains", "Charbonnieres-les-Bains"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Marseille"
+ville = "Marseille"
+pays = "France"
+code_pays = "fr"
+variantes = ["Marseille", "Marseilles"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Mulhouse"
+ville = "Mulhouse"
+pays = "France"
+code_pays = "fr"
+variantes = ["Mulhouse", "Mülhausen"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Nice"
+ville = "Nice"
+pays = "France"
+code_pays = "fr"
+variantes = ["Nice", "Nizza"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Paris"
+ville = "Paris"
+pays = "France"
+code_pays = "fr"
+variantes = ["Paris", "París", "Parigi"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Perpignan"
+ville = "Perpignan"
+pays = "France"
+code_pays = "fr"
+variantes = ["Perpignan", "Perpinyà"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Berlin"
+ville = "Berlin"
+pays = "Allemagne"
+code_pays = "de"
+variantes = ["Berlin", "Berlín", "Berlino"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Heilbronn"
+ville = "Heilbronn"
+pays = "Allemagne"
+code_pays = "de"
+variantes = ["Heilbronn"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Wolfsburg"
+ville = "Wolfsburg"
+pays = "Allemagne"
+code_pays = "de"
+variantes = ["Wolfsburg"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Firenze"
+ville = "Florence"
+pays = "Italie"
+code_pays = "it"
+variantes = ["Firenze", "Florence", "Florenz", "Florencia"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Milano"
+ville = "Milan"
+pays = "Italie"
+code_pays = "it"
+variantes = ["Milano", "Milan", "Mailand", "Milán"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Roma"
+ville = "Rome"
+pays = "Italie"
+code_pays = "it"
+variantes = ["Roma", "Rome", "Rom"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Tokyo"
+ville = "Tokyo"
+pays = "Japon"
+code_pays = "jp"
+variantes = ["Tokyo", "Tōkyō", "Tokio", "東京", "Shinjuku"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Amman"
+ville = "Amman"
+pays = "Jordanie"
+code_pays = "jo"
+variantes = ["Amman", "عمان", "عمّان"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Irbid"
+ville = "Irbid"
+pays = "Jordanie"
+code_pays = "jo"
+variantes = ["Irbid", "إربد"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Beirut"
+ville = "Beyrouth"
+pays = "Liban"
+code_pays = "lb"
+variantes = ["Beirut", "Beyrouth", "Beyrut", "بيروت"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Luxembourg"
+ville = "Esch-sur-Alzette"
+pays = "Luxembourg"
+code_pays = "lu"
+variantes = ["Luxembourg", "Luxemburg", "Lëtzebuerg", "Esch-sur-Alzette", "Esch-Belval", "Belval"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Antananarivo"
+ville = "Antananarivo"
+pays = "Madagascar"
+code_pays = "mg"
+variantes = ["Antananarivo", "Tananarive", "Tana"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Kuala Lumpur"
+ville = "Kuala Lumpur"
+pays = "Malaisie"
+code_pays = "my"
+variantes = ["Kuala Lumpur", "Subang Jaya", "Bandar Sunway", "Petaling Jaya", "Selangor"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Penang"
+ville = "George Town"
+pays = "Malaisie"
+code_pays = "my"
+variantes = ["George Town", "Georgetown", "Penang", "Pulau Pinang"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Iskandar Puteri"
+ville = "Iskandar Puteri"
+pays = "Malaisie"
+code_pays = "my"
+variantes = ["Iskandar Puteri", "Johor Bahru", "Johor"]
+statut = "fermé"
+source = "site 42malaysia.edu.my + 42network.org + blog étudiant (leilukin.com)"
+doute = "le site officiel le qualifie de « Satellite campus » ; un blog signale qu'un campus malaisien (non nommé) a perdu l'accès aux locaux le 29 mai 2026 : le lien avec Iskandar Puteri est une déduction"
+
+[[campus]]
+nom = "1337 Ben Guerir"
+ville = "Ben Guerir"
+pays = "Maroc"
+code_pays = "ma"
+variantes = ["Ben Guerir", "Ben Guérir", "Benguerir", "Benguérir", "ابن جرير", "بن جرير"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en"
+
+[[campus]]
+nom = "1337 Khouribga"
+ville = "Khouribga"
+pays = "Maroc"
+code_pays = "ma"
+variantes = ["Khouribga", "خريبكة"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en"
+
+[[campus]]
+nom = "1337 Med"
+ville = "Tétouan"
+pays = "Maroc"
+code_pays = "ma"
+variantes = ["Tétouan", "Tetouan", "Tetuán", "Martil", "تطوان"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en"
+
+[[campus]]
+nom = "1337 Rabat"
+ville = "Rabat"
+pays = "Maroc"
+code_pays = "ma"
+variantes = ["Rabat", "الرباط"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en"
+
+[[campus]]
+nom = "Codam"
+ville = "Amsterdam"
+pays = "Pays-Bas"
+code_pays = "nl"
+variantes = ["Amsterdam"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Nablus"
+ville = "Naplouse"
+pays = "Palestine"
+code_pays = "ps"
+variantes = ["Nablus", "Naplouse", "Nâblus", "نابلس"]
+statut = "ouvert"
+source = "42network.org + wikipedia-fr + annonce @42Network sur X"
+doute = "page officielle sans adresse ni site ; absent du tableau Wikipédia EN ; statut actuel non vérifiable"
+
+[[campus]]
+nom = "42 Warsaw"
+ville = "Varsovie"
+pays = "Pologne"
+code_pays = "pl"
+variantes = ["Warszawa", "Warsaw", "Varsovie", "Warschau", "Varsovia"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Lisboa"
+ville = "Lisbonne"
+pays = "Portugal"
+code_pays = "pt"
+variantes = ["Lisboa", "Lisbon", "Lisbonne", "Lissabon"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Porto"
+ville = "Porto"
+pays = "Portugal"
+code_pays = "pt"
+variantes = ["Porto", "Oporto"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Singapore"
+ville = "Singapour"
+pays = "Singapour"
+code_pays = "sg"
+variantes = ["Singapore", "Singapour", "Singapur", "新加坡"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Gyeongsan"
+ville = "Gyeongsan"
+pays = "Corée du Sud"
+code_pays = "kr"
+variantes = ["Gyeongsan", "Kyongsan", "Gyeongsan-si", "경산"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Seoul"
+ville = "Séoul"
+pays = "Corée du Sud"
+code_pays = "kr"
+variantes = ["Seoul", "Séoul", "Seúl", "서울"]
+statut = "fermé"
+source = "namu.wiki + blog TT Lab (via recherche) + redirection de 42seoul.kr"
+doute = "fin d'activité au 30 septembre 2026 selon des sources non officielles ; le réseau et Wikipédia le listent encore"
+
+[[campus]]
+nom = "42 Barcelona"
+ville = "Barcelone"
+pays = "Espagne"
+code_pays = "es"
+variantes = ["Barcelona", "Barcelone"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Madrid"
+ville = "Madrid"
+pays = "Espagne"
+code_pays = "es"
+variantes = ["Madrid"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Málaga"
+ville = "Málaga"
+pays = "Espagne"
+code_pays = "es"
+variantes = ["Málaga", "Malaga"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Urduliz"
+ville = "Urduliz"
+pays = "Espagne"
+code_pays = "es"
+variantes = ["Urduliz", "Bilbao", "Bilbo", "Bizkaia", "Vizcaya", "Biscaye"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Lausanne"
+ville = "Lausanne"
+pays = "Suisse"
+code_pays = "ch"
+variantes = ["Lausanne", "Losanna", "Renens"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Zürich"
+ville = "Zurich"
+pays = "Suisse"
+code_pays = "ch"
+variantes = ["Zürich", "Zurich", "Zuerich", "Zurigo"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Bangkok"
+ville = "Bangkok"
+pays = "Thaïlande"
+code_pays = "th"
+variantes = ["Bangkok", "Krung Thep", "กรุงเทพ"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Istanbul"
+ville = "Istanbul"
+pays = "Turquie"
+code_pays = "tr"
+variantes = ["Istanbul", "İstanbul", "Constantinople"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Kocaeli"
+ville = "Kocaeli"
+pays = "Turquie"
+code_pays = "tr"
+variantes = ["Kocaeli", "Gebze", "Izmit", "İzmit"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en + site du campus"
+
+[[campus]]
+nom = "42 Abu Dhabi"
+ville = "Abu Dhabi"
+pays = "Émirats arabes unis"
+code_pays = "ae"
+variantes = ["Abu Dhabi", "Abou Dabi", "Abou Dhabi", "أبوظبي", "أبو ظبي"]
+statut = "ouvert"
+source = "42network.org + wikipedia-en"
+
+[[campus]]
+nom = "42 London"
+ville = "Londres"
+pays = "Royaume-Uni"
+code_pays = "gb"
+variantes = ["London", "Londres", "Londra"]
+statut = "fermé"
+source = "site 42london.com (archive web d'août 2026) + redirection actuelle vers 42network.org"
+doute = "PRÉSUMÉ, aucune annonce de fermeture trouvée : candidatures closes, aucune piscine prévue, domaine redirigé ; le réseau et Wikipédia le listent encore"
+
+[[campus]]
+nom = "42 Québec"
+ville = "Québec"
+pays = "Canada"
+code_pays = "ca"
+variantes = ["Québec", "Quebec", "Quebec City", "Ville de Québec"]
+statut = "fermé"
+source = "wikipedia-en + wikipedia-fr"
+
+[[campus]]
+nom = "42 Silicon Valley"
+ville = "Fremont"
+pays = "États-Unis"
+code_pays = "us"
+variantes = ["Fremont", "Silicon Valley"]
+statut = "fermé"
+source = "wikipedia-en + wikipedia-fr"
+
+[[campus]]
+nom = "Hive Helsinki"
+ville = "Helsinki"
+pays = "Finlande"
+code_pays = "fi"
+variantes = ["Helsinki", "Helsingfors"]
+statut = "fermé"
+source = "wikipedia-en"
+doute = "a quitté le cursus 42 en 2025 (l'école existe toujours hors réseau) ; une seule source"
+
+[[campus]]
+nom = "42 Adelaide"
+ville = "Adélaïde"
+pays = "Australie"
+code_pays = "au"
+variantes = ["Adelaide", "Adélaïde"]
+statut = "fermé"
+source = "wikipedia-en"
+doute = "une seule source"
+
+[[campus]]
+nom = "42 Paraguay"
+ville = "Asunción"
+pays = "Paraguay"
+code_pays = "py"
+variantes = ["Asunción", "Asuncion"]
+statut = "annoncé"
+source = "asunciontimes.com + pelotayara.com (via recherche)"
+doute = "ouverture annoncée au 1er trimestre 2027 ; la ville (Asunción) n'est pas confirmée"
+
+[[campus]]
+nom = "42 Alger"
+ville = "Alger"
+pays = "Algérie"
+code_pays = "dz"
+variantes = ["Alger", "Algiers", "الجزائر"]
+statut = "annoncé"
+source = "wikipedia-fr"
+doute = "annonce ancienne (2017-2019) jamais concrétisée ; probablement abandonné"
+
+[[campus]]
+nom = "42 Jakarta"
+ville = "Jakarta"
+pays = "Indonésie"
+code_pays = "id"
+variantes = ["Jakarta"]
+statut = "annoncé"
+source = "wikipedia-fr"
+doute = "annonce ancienne (2017-2019) jamais concrétisée ; probablement abandonné"
+
+[[campus]]
+nom = "42 Bogotá"
+ville = "Bogotá"
+pays = "Colombie"
+code_pays = "co"
+variantes = ["Bogotá", "Bogota"]
+statut = "annoncé"
+source = "wikipedia-fr"
+doute = "annonce ancienne (2017-2019) jamais concrétisée ; probablement abandonné"

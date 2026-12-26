@@ -1,0 +1,342 @@
+"""Tests de collecte.py : aucun appel réseau (faux client), base temporaire.
+
+Lancer : uv run --with pytest python -m pytest tests/
+"""
+
+import httpx
+import pytest
+
+import collecte
+
+JOUR = "2026-12-26"
+
+
+@pytest.fixture
+def c(tmp_path):
+    return collecte.db(tmp_path / "test.db")
+
+
+def client(reponses: dict) -> httpx.Client:
+    """Faux réseau : `reponses` associe un morceau d'adresse à un JSON (ou à un code d'erreur)."""
+    def repondre(requete: httpx.Request) -> httpx.Response:
+        for morceau, contenu in reponses.items():
+            if morceau in str(requete.url):
+                return httpx.Response(contenu) if isinstance(contenu, int) else httpx.Response(200, json=contenu)
+        return httpx.Response(404)
+    return httpx.Client(transport=httpx.MockTransport(repondre))
+
+
+def offre(url="https://exemple.fr/1", intitule="Alternance cybersécurité", texte="Le texte.") -> dict:
+    return {"url": url, "entreprise": "Acme", "intitule": intitule, "lieu": "Nice", "contrat": "", "publie_le": "2026-12-20", "texte": texte}
+
+
+@pytest.mark.parametrize("intitule", [
+    "Alternance - Analyste SOC H/F", "Stagiaire Pentester", "Junior AI Engineer", "Apprenti développeur IA",
+    "Werkstudent Cyber Security (m/w/d)", "Intern, Machine Learning", "Alternant(e) Ingénieur Sécurité Cloud",
+    "Stage - Développeur Full Stack & agentique", "(Junior) Agentic Engineer",
+    "Stage - Développement d'un agent IA - Défense & Sécurité - Toulouse",
+])
+def test_un_intitule_du_domaine_et_du_bon_niveau_est_retenu(intitule):
+    assert collecte.retenue(intitule)
+
+
+@pytest.mark.parametrize("intitule", [
+    "Alternance - Assistant Manager H/F",          # niveau sans domaine
+    "Senior Security Engineer",                    # domaine, mais exclu
+    "Ingénieur Cybersécurité",                     # domaine sans niveau
+    "Alternance Lead Data Scientist",              # exclu
+    "Stage - Chargé de communication",             # « stage » sans domaine
+    "Junior Account Executive, Maintenance",       # « ai » au milieu d'un mot ne compte pas
+    "Internal Auditor IA junior senior",           # exclu
+    "AGENT DE RESERVATIONS (F/H/X) - STAGE",       # « agent » seul n'est pas de l'IA
+    "Stage - PMO / Gestion de Contrats - Défense & Sécurité - Rungis",   # nom de division, pas le métier
+])
+def test_un_intitule_hors_cible_est_ecarte(intitule):
+    assert not collecte.retenue(intitule)
+
+
+def test_en_texte_garde_les_listes_et_retire_les_balises():
+    texte = collecte.en_texte("&lt;p&gt;Missions&amp;nbsp;:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Docker&lt;/li&gt;&lt;li&gt;Python &amp;amp; Linux&lt;/li&gt;&lt;/ul&gt;")
+
+    assert texte == "Missions :\n\n- Docker\n- Python & Linux"
+
+
+def test_une_offre_deja_vue_n_est_pas_enregistree_deux_fois(c):
+    assert collecte.enregistrer(c, "ashby:acme", [offre()], JOUR) == 1
+    assert collecte.enregistrer(c, "ashby:acme", [offre(), offre(url="https://exemple.fr/2")], JOUR) == 1
+
+
+def test_une_offre_sans_adresse_ou_sans_texte_n_est_pas_enregistree(c):
+    assert collecte.enregistrer(c, "ashby:acme", [offre(url=""), offre(texte="  ")], JOUR) == 0
+
+
+def test_smartrecruiters_ne_va_chercher_le_detail_que_des_offres_retenues():
+    reseau = client({
+        "/postings/7": {"postingUrl": "https://jobs.exemple/7", "jobAd": {"sections": {
+            "jobDescription": {"text": "<p>Surveiller le SOC</p>"}, "qualifications": {"text": "<ul><li>Linux</li></ul>"}}}},
+        "/postings/8": 500,                           # si le détail de l'offre écartée était demandé, la source tomberait
+        "/postings": {"totalFound": 2, "content": [
+            {"id": "7", "name": "Alternance Analyste SOC", "company": {"name": "Acme"}, "releasedDate": "2026-12-17T08:19:00Z",
+             "location": {"fullLocation": "Nice, France"}, "typeOfEmployment": {"label": "Part-time"}},
+            {"id": "8", "name": "Alternance Assistant Manager"}]},
+    })
+
+    publiees, gardees = collecte.smartrecruiters(reseau, "Acme")
+
+    assert publiees == 2 and len(gardees) == 1
+    assert gardees[0] == {"url": "https://jobs.exemple/7", "entreprise": "Acme", "intitule": "Alternance Analyste SOC",
+                          "lieu": "Nice, France", "contrat": "Part-time", "publie_le": "2026-12-17", "a_distance": False,
+                          "texte": "Surveiller le SOC\n\n- Linux"}
+
+
+def test_greenhouse_filtre_les_intitules_et_nettoie_le_html():
+    reseau = client({"/boards/acme/jobs": {"jobs": [
+        {"title": "Intern Applied AI", "absolute_url": "https://gh.exemple/1", "company_name": "Acme",
+         "location": {"name": "Madrid"}, "first_published": "2026-11-18T06:32:17-05:00", "content": "&lt;p&gt;Build agents&lt;/p&gt;"},
+        {"title": "Account Executive", "absolute_url": "https://gh.exemple/2", "content": "x"}]}})
+
+    publiees, gardees = collecte.greenhouse(reseau, "acme")
+
+    assert publiees == 2 and [(o["intitule"], o["lieu"], o["publie_le"], o["texte"]) for o in gardees] == [
+        ("Intern Applied AI", "Madrid", "2026-11-18", "Build agents")]
+
+
+def test_ashby_ignore_les_offres_non_listees():
+    reseau = client({"/job-board/acme": {"jobs": [
+        {"title": "Security Engineer Junior", "jobUrl": "https://ashby.exemple/1", "location": "Paris", "employmentType": "FullTime",
+         "publishedAt": "2026-12-21T10:40:36+00:00", "isListed": True, "descriptionPlain": "GRC."},
+        {"title": "Junior Security Analyst", "jobUrl": "https://ashby.exemple/2", "isListed": False, "descriptionPlain": "Caché."}]}})
+
+    publiees, gardees = collecte.ashby(reseau, "acme")
+
+    assert publiees == 1 and [o["url"] for o in gardees] == ["https://ashby.exemple/1"]
+    assert gardees[0]["entreprise"] == "Acme" and gardees[0]["texte"] == "GRC."
+
+
+def test_une_source_en_panne_est_signalee_sans_arreter_les_autres(c):
+    reseau = client({"/job-board/enpanne": 503, "/job-board/acme": {"jobs": [
+        {"title": "Stagiaire cybersécurité", "jobUrl": "https://ashby.exemple/1", "descriptionPlain": "Texte."}]}})
+    sources = [{"ats": "ashby", "id": "enpanne"}, {"ats": "ashby", "id": "acme"}]
+
+    bilan = collecte.collecter(c, sources, reseau, JOUR)
+
+    assert "503" in bilan[0]["erreur"] and bilan[0]["nouvelles"] == 0
+    assert bilan[1] == {"source": "ashby:acme", "publiees": 1, "retenues": 1, "nouvelles": 1, "erreur": ""}
+
+
+def test_une_reponse_qui_n_est_pas_du_json_est_une_panne():
+    reseau = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>maintenance</html>")))
+
+    with pytest.raises(collecte.SourceEnPanne):
+        collecte.ashby(reseau, "acme")
+
+
+def test_les_offres_a_noter_sortent_des_plus_recentes_et_disparaissent_une_fois_notees(c):
+    ancienne = {**offre(url="https://exemple.fr/a"), "publie_le": "2026-11-01"}
+    recente = {**offre(url="https://exemple.fr/b"), "publie_le": "2026-12-24"}
+    collecte.enregistrer(c, "ashby:acme", [ancienne, recente], JOUR)
+    c.execute("UPDATE offres SET localisee_le = ?", (JOUR,))
+
+    premiere = collecte.a_noter(c, 1)
+    collecte.noter(c, premiere[0], {"note": 80, "fiable": True}, JOUR)
+
+    assert premiere[0]["url"] == "https://exemple.fr/b"
+    assert [o["url"] for o in collecte.a_noter(c, 5)] == ["https://exemple.fr/a"]
+
+
+def test_le_classement_met_les_notes_fiables_d_abord(c):
+    collecte.enregistrer(c, "ashby:acme", [offre(url=f"https://exemple.fr/{n}") for n in "abc"], JOUR)
+    for url, note, fiable in (("a", 100, False), ("b", 60, True), ("c", 90, True)):
+        collecte.noter(c, {"url": f"https://exemple.fr/{url}"}, {"note": note, "fiable": fiable}, JOUR)
+
+    assert [(ligne[0], ligne[1]) for ligne in collecte.classement(c)] == [(90, 1), (60, 1), (100, 0)]
+
+
+def test_le_vrai_fichier_de_sources_est_valide():
+    assert len(collecte.charger_sources()) > 5
+
+
+def test_une_source_au_logiciel_inconnu_est_refusee(tmp_path):
+    fichier = tmp_path / "sources.toml"
+    fichier.write_text('[[entreprises]]\nats = "inconnu"\nid = "acme"\n', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invalide"):
+        collecte.charger_sources(fichier)
+
+
+# --- Lieux, envoi du matin, avis ---------------------------------------------
+
+POINTS = [("42 Nice", (43.70, 7.27)), ("42 Paris", (48.86, 2.35))]
+CARNET = {"Antibes, France": (43.58, 7.12), "Pittsburgh, PA, United States": (40.44, -79.99)}
+
+
+def nominatim() -> httpx.Client:
+    def repondre(requete: httpx.Request) -> httpx.Response:
+        point = CARNET.get(requete.url.params["q"])
+        return httpx.Response(200, json=[{"lat": str(point[0]), "lon": str(point[1])}] if point else [])
+    return httpx.Client(transport=httpx.MockTransport(repondre))
+
+
+def resultat(note=80, fiable=True, trous=(), ecarts=()) -> dict:
+    return {"note": note, "fiable": fiable, "trous": list(trous),
+            "fiche": {"contrat": "alternance", "debut": "mars 2027"}, "rapprochement": {"ecarts": list(ecarts)}}
+
+
+def base_situee(c, *lieux_des_offres) -> None:
+    for n, lieu in enumerate(lieux_des_offres):
+        collecte.enregistrer(c, "ashby:acme", [{**offre(url=f"https://exemple.fr/{n}"), "lieu": lieu}], JOUR)
+    collecte.localiser(c, POINTS, nominatim(), JOUR, pause=0)
+
+
+def test_localiser_donne_le_campus_le_plus_proche_et_la_distance(c):
+    base_situee(c, "Antibes, France", "Pittsburgh, PA, United States")
+
+    lignes = c.execute("SELECT lieu, campus, distance_km FROM offres ORDER BY url").fetchall()
+
+    assert lignes[0][1] == "42 Nice" and 15 < lignes[0][2] < 25
+    assert lignes[1][1] == "42 Paris" and lignes[1][2] > 5000
+
+
+def test_une_offre_loin_de_tout_campus_n_est_pas_notee(c):
+    base_situee(c, "Antibes, France", "Pittsburgh, PA, United States")
+
+    assert [o["lieu"] for o in collecte.a_noter(c, 10)] == ["Antibes, France"]
+
+
+def test_une_offre_sans_ville_ou_introuvable_reste_a_portee(c):
+    base_situee(c, "Anywhere in France", "Village Inconnu")
+
+    assert len(collecte.a_noter(c, 10)) == 2
+
+
+def test_une_offre_pas_encore_situee_n_est_pas_notee(c):
+    collecte.enregistrer(c, "ashby:acme", [offre()], JOUR)
+
+    assert collecte.a_noter(c, 10) == []
+
+
+def test_le_matin_n_envoie_que_les_notes_fiables_au_dessus_du_seuil_et_une_seule_fois(c):
+    base_situee(c, "Antibes, France", "Antibes, France", "Antibes, France")
+    for n, r in enumerate((resultat(90), resultat(40), resultat(100, fiable=False))):
+        collecte.noter(c, {"url": f"https://exemple.fr/{n}"}, r, JOUR)
+    envois = []
+
+    premier = collecte.envoyer_matin(c, [], JOUR, lambda texte, boutons=None: envois.append((texte, boutons)))
+    second = collecte.envoyer_matin(c, [], JOUR, lambda texte, boutons=None: envois.append((texte, boutons)))
+
+    assert (premier, second) == (1, 0) and len(envois) == 2      # l'en-tête, puis l'offre à 90
+    assert "[90/100] Acme" in envois[1][0] and "42 Nice à" in envois[1][0] and "https://exemple.fr/0" in envois[1][0]
+    assert [b["callback_data"][:4] for b in envois[1][1][0]] == ["of+:", "of-:"]
+
+
+def test_le_matin_ne_derange_pas_quand_il_n_y_a_rien(c):
+    envois = []
+
+    assert collecte.envoyer_matin(c, [], JOUR, lambda texte, boutons=None: envois.append(texte)) == 0
+    assert envois == []
+
+
+def test_le_matin_signale_une_source_en_panne_meme_sans_offre(c):
+    envois = []
+    bilan = [{"source": "ashby:acme", "publiees": 0, "retenues": 0, "nouvelles": 0, "erreur": "503"}]
+
+    collecte.envoyer_matin(c, bilan, JOUR, lambda texte, boutons=None: envois.append(texte))
+
+    assert len(envois) == 1 and "ashby:acme" in envois[0]
+
+
+def test_le_message_d_une_offre_montre_les_trous_et_les_ecarts(c):
+    base_situee(c, "Antibes, France")
+    collecte.noter(c, {"url": "https://exemple.fr/0"}, resultat(trous=["SIEM"], ecarts=["Bac+5 demandé."]), JOUR)
+
+    texte = collecte.message(collecte.a_envoyer(c)[0])
+
+    assert "Il te manque : SIEM" in texte and "Bac+5 demandé." in texte and "alternance · début mars 2027" in texte
+
+
+def test_une_base_d_avant_les_lieux_recoit_les_nouvelles_colonnes(tmp_path):
+    import sqlite3
+    chemin = tmp_path / "vieille.db"
+    sqlite3.connect(chemin).execute("""CREATE TABLE offres (url TEXT PRIMARY KEY, source TEXT NOT NULL, entreprise TEXT NOT NULL,
+        intitule TEXT NOT NULL, lieu TEXT, contrat TEXT, publie_le TEXT, texte TEXT NOT NULL, vue_le TEXT NOT NULL,
+        note INTEGER, fiable INTEGER, resultat TEXT, notee_le TEXT)""").connection.commit()
+
+    colonnes = {ligne[1] for ligne in collecte.db(chemin).execute("PRAGMA table_info(offres)")}
+
+    assert {"campus", "distance_km", "localisee_le", "envoyee_le", "avis"} <= colonnes
+
+
+def test_le_minuteur_lance_le_passage_du_matin_chaque_jour():
+    service, minuteur = collecte.units()
+
+    assert "collecte.py matin" in service and "OnCalendar=*-*-* 09:30" in minuteur and "Persistent=true" in minuteur
+
+
+# --- Ordre d'envoi : contrat, places qui paient bien, télétravail -------------
+
+def noter_avec(c, n, note, contrat, **fiche):
+    r = resultat(note)
+    r["fiche"] = {"contrat": contrat, "debut": None, **fiche}
+    collecte.noter(c, {"url": f"https://exemple.fr/{n}"}, r, JOUR)
+
+
+def test_les_alternances_et_les_cdi_passent_avant_les_stages_meme_mieux_notes(c):
+    base_situee(c, "Antibes, France", "Antibes, France", "Antibes, France", "Antibes, France")
+    for n, (note, contrat) in enumerate(((100, "stage"), (65, "alternance"), (80, "CDI"), (90, "non précisé"))):
+        noter_avec(c, n, note, contrat)
+
+    assert [(o["contrat"], o["note"]) for o in collecte.a_envoyer(c)] == [
+        ("CDI", 80), ("alternance", 65), ("non précisé", 90), ("stage", 100)]
+
+
+def test_une_place_qui_paie_bien_remonte_a_contrat_egal(c):
+    collecte.enregistrer(c, "ashby:acme", [{**offre(url="https://exemple.fr/0"), "lieu": "Antibes, France"},
+                                           {**offre(url="https://exemple.fr/1"), "lieu": "Monaco"}], JOUR)
+    c.execute("UPDATE offres SET localisee_le = ?, campus = '42 Nice', distance_km = 15", (JOUR,))
+    noter_avec(c, 0, 80, "alternance")
+    noter_avec(c, 1, 75, "alternance")
+
+    envoi = collecte.a_envoyer(c)
+
+    assert [o["lieu"] for o in envoi] == ["Monaco", "Antibes, France"]
+    assert envoi[0]["atouts"] == ["place qui paie bien"] and "⭐ place qui paie bien" in collecte.message(envoi[0])
+
+
+@pytest.mark.parametrize("campus, km, lieu, attendu", [
+    ("42 Paris", 7, "Puteaux, IDF, France", True),           # capitale
+    ("42 Lausanne", 50, "Genève, Suisse", True),
+    ("42 Paris", 400, "Brest, France", False),               # le campus le plus proche est loin : pas la capitale
+    (None, None, "Leideleng, Distrikt Luxemburg, Luxembourg", True),   # lieu mal situé, rattrapé par le texte
+    ("42 Nice", 22, "Valbonne, France", False),
+])
+def test_les_places_qui_paient_bien_sont_reconnues(campus, km, lieu, attendu):
+    assert ("place qui paie bien" in collecte.atouts({"campus": campus, "distance_km": km, "lieu": lieu})) is attendu
+
+
+def test_le_teletravail_complet_est_un_atout_qu_il_vienne_du_site_ou_de_la_fiche():
+    fiche_a_distance = '{"fiche": {"teletravail_complet": true}}'
+
+    assert collecte.atouts({"lieu": "Berlin", "a_distance": 1}) == ["télétravail complet"]
+    assert collecte.atouts({"lieu": "Berlin", "resultat": fiche_a_distance}) == ["télétravail complet"]
+    assert collecte.atouts({"lieu": "Berlin", "resultat": '{"fiche": {"teletravail": "2 jours par semaine"}}'}) == []
+
+
+def test_une_offre_en_teletravail_complet_loin_de_tout_campus_reste_a_portee(c):
+    collecte.enregistrer(c, "ashby:acme", [{**offre(), "lieu": "Pittsburgh, PA, United States", "a_distance": True}], JOUR)
+    collecte.localiser(c, POINTS, nominatim(), JOUR, pause=0)
+
+    assert len(collecte.a_noter(c, 10)) == 1
+
+
+def test_recollecter_une_offre_connue_met_a_jour_son_teletravail(c):
+    collecte.enregistrer(c, "ashby:acme", [offre()], JOUR)
+    collecte.enregistrer(c, "ashby:acme", [{**offre(), "a_distance": True}], JOUR)
+
+    assert c.execute("SELECT a_distance FROM offres").fetchone()[0] == 1
+
+
+def test_ashby_signale_le_teletravail_complet():
+    reseau = client({"/job-board/acme": {"jobs": [{"title": "Junior Security Engineer", "jobUrl": "https://ashby.exemple/1",
+                                                   "workplaceType": "Remote", "descriptionPlain": "Texte."}]}})
+
+    assert collecte.ashby(reseau, "acme")[1][0]["a_distance"] is True

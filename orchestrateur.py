@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from langchain.agents.middleware import TodoListMiddleware
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
+import attentes
 import contrats
 from couts import modele
 from docker_sandbox import DockerSandbox, SandboxDuBanc
@@ -52,6 +53,9 @@ Le fichier /memories/AGENTS.md est le seul relu au début de chaque conversation
 
 ## Contrat de la semaine
 L'utilisateur signe chaque dimanche 2 ou 3 engagements pour sa semaine. Tes outils : `voir_contrat` (où il en est, avec les numéros), `signer_contrat` (il verra la liste et la validera par un bouton : c'est sa signature), `noter_engagement` (tenu ou non, avec la cause dans ses mots), `bilan_contrats` (taux de réussite du mois). N'enregistre que ce qu'il a dit lui-même : n'invente ni engagement, ni résultat, ni cause.
+
+## Choses en attente
+Tu gardes en tête ce que l'utilisateur devra faire plus tard. Dès qu'il dit qu'il fera une chose plus tard, ou qu'une action dépend d'une date ou d'un site encore indisponible, appelle `noter_attente` de toi-même, sans demander la permission, puis dis-lui en une phrase que c'est noté et quand tu lui en reparleras. Quand il dit qu'une chose est faite, appelle `cloturer_attente` (numéros par `voir_attentes`). Ne note pas ce qu'il fait tout de suite.
 
 ## Playbook
 Le fichier /memories/PLAYBOOK.md contient des leçons tirées des avis de l'utilisateur sur tes réponses passées. Applique-les. Ne le modifie jamais toi-même : il est mis à jour automatiquement.
@@ -141,7 +145,7 @@ def construire_agent(checkpointer, store, system_prompt: str = PROMPT_ORCHESTRAT
         # la fin du prompt est mieux suivie que le milieu (Lost in the Middle).
         memory=["/memories/AGENTS.md", "/memories/PLAYBOOK.md"],
         checkpointer=checkpointer,  # obligatoire : il garde l'état pendant la pause
-        tools=contrats.OUTILS,   # le contrat de la semaine (étape 8)
+        tools=contrats.OUTILS + attentes.OUTILS,   # le contrat de la semaine (étape 8), les choses en attente (étape 10)
         # Les outils qui MODIFIENT quelque chose demandent ta validation.
         # Les outils de lecture (ls, read_file, glob, grep) restent libres.
         interrupt_on={"execute": True, "write_file": True, "edit_file": True, **contrats.VALIDATION},

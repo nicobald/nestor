@@ -190,3 +190,27 @@ def test_traiter_assemble_fiche_rapprochement_note_et_trous(tmp_path):
     assert resultat["note"] == 50 and resultat["trous"] == ["SIEM"] and resultat["url"] == "https://exemple.fr"
     assert resultat["exigences_notees"] == 2
     assert "2026-12-25" in faux_fiche.prompts[0] and "On cherche Docker et SIEM." in faux_fiche.prompts[0]
+
+
+class ModeleCapricieux:
+    """Échoue `pannes` fois, puis répond."""
+
+    def __init__(self, pannes, reponse="ok"):
+        self.pannes, self.reponse, self.appels = pannes, reponse, 0
+
+    def invoke(self, prompt):
+        self.appels += 1
+        if self.appels <= self.pannes:
+            raise ValueError("réponse mal formée")
+        return self.reponse
+
+
+def test_une_reponse_mal_formee_est_redemandee():
+    modele = ModeleCapricieux(pannes=2)
+
+    assert offres.demander(modele, "question", essais=3) == "ok" and modele.appels == 3
+
+
+def test_apres_le_dernier_essai_l_erreur_remonte():
+    with pytest.raises(ValueError, match="mal formée"):
+        offres.demander(ModeleCapricieux(pannes=3), "question", essais=3)

@@ -33,6 +33,8 @@ from pathlib import Path
 import httpx
 from dotenv import dotenv_values
 
+import attentes
+import collecte
 import veille
 
 config = dotenv_values(".env")
@@ -205,6 +207,19 @@ def traiter_bouton(bouton: dict) -> None:
         veille.noter(int(reste), 1 if choix == "v+" else -1)
         tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"],
            text=msg["text"] + ("\n\n→ 👍" if choix == "v+" else "\n\n→ 👎"))
+        return
+    if choix in {"at+", "at-"}:               # réponse à une chose en attente
+        try:
+            attentes.donner_reponse(int(reste), choix == "at+")
+            suite = "\n\n→ ✅ fait" if choix == "at+" else "\n\n→ 🗑️ abandonné"
+        except attentes.AttenteRefusee:
+            suite = "\n\n→ déjà réglé"
+        tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"], text=msg["text"] + suite)
+        return
+    if choix in {"of+", "of-"}:               # avis sur une offre d'emploi du matin
+        collecte.donner_avis(int(reste), 1 if choix == "of+" else -1)
+        tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"],
+           text=msg["text"] + ("\n\n→ 👍 gardée" if choix == "of+" else "\n\n→ 👎"))
         return
     # On retire les boutons du message pour ne pas pouvoir appuyer deux fois.
     oui = choix in {"o", "po"}

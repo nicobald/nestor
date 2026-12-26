@@ -22,7 +22,7 @@ import profil as profil_maitre
 MODELE = "anthropic:claude-haiku-5-5"
 DOSSIER_FICHES = Path(__file__).parent / "offres" / "fiches"
 POIDS_OBLIGATOIRE, POIDS_SOUHAITEE = 2, 1
-ESSAIS = 2
+ESSAIS = 3
 # Mesuré le 25/12/2026 sur 23 offres, 3 passages : la note bouge de 7 points en moyenne avec Haiku
 # (5 avec Sonnet, 28 fois plus cher). On fait donc 3 passages Haiku et on garde celui du milieu.
 PASSAGES = 3
@@ -45,6 +45,8 @@ class Fiche(BaseModel):
     lieu: str = Field(description="Ville, ou « non précisé »")
     pays: str
     teletravail: str | None = Field(description="Ce que l'offre dit du télétravail, sinon null")
+    teletravail_complet: bool = Field(default=False, description="Vrai SEULEMENT si l'offre dit que le poste peut se faire "
+                                      "entièrement à distance (full remote). Hybride ou quelques jours par semaine = faux")
     contrat: Literal["alternance", "stage", "CDI", "CDD", "étudiant salarié", "autre", "non précisé"] = Field(
         description="Le contrat d'après l'intitulé et le texte de l'offre ; l'en-tête du site ne sert que s'ils ne disent rien "
                     "(intern, trainee, stagiaire = stage ; apprenti, alternant = alternance ; Werkstudent = étudiant salarié)")
@@ -187,14 +189,24 @@ def trous(fiche: Fiche, rapprochement: Rapprochement) -> list[str]:
             if e.obligatoire and e.type not in HORS_NOTE and couverture.get(n, "absente") == "absente"]
 
 
+def demander(modele, prompt: str, essais: int = ESSAIS):
+    """Interroge le modèle ; s'il rend une réponse mal formée (ça arrive une fois sur dix), on redemande."""
+    for essai in range(essais):
+        try:
+            return modele.invoke(prompt)
+        except Exception:
+            if essai == essais - 1:
+                raise
+
+
 def faire_fiche(entete: dict, texte: str, modele, aujourd_hui: str) -> Fiche:
     en_tete = "\n".join(f"{cle}: {valeur}" for cle, valeur in entete.items())
-    return modele.invoke(PROMPT_FICHE.format(aujourd_hui=aujourd_hui, entete=en_tete, texte=texte))
+    return demander(modele, PROMPT_FICHE.format(aujourd_hui=aujourd_hui, entete=en_tete, texte=texte))
 
 
 def rapprocher(fiche: Fiche, p: dict, modele) -> Rapprochement:
     angles = {a["id"]: a["titre"] for a in p.get("angles", [])}
-    brut = modele.invoke(PROMPT_RAPPROCHEMENT.format(
+    brut = demander(modele, PROMPT_RAPPROCHEMENT.format(
         profil=profil_en_texte(p),
         recherche=recherche_en_texte(p),
         angles="\n".join(f"[{i}] {titre}" for i, titre in angles.items()),
@@ -214,12 +226,18 @@ def rapprocher_plusieurs(fiche: Fiche, p: dict, modele, passages: int = PASSAGES
 
 
 def traiter(fichier: Path, p: dict, modele_fiche, modele_rapprochement, aujourd_hui: str) -> dict:
+    """Une offre rangée dans un fichier (en-tête, « --- », texte)."""
     entete, texte = lire_offre(fichier)
+    return {"fichier": fichier.name, **traiter_texte(entete, texte, p, modele_fiche, modele_rapprochement, aujourd_hui)}
+
+
+def traiter_texte(entete: dict, texte: str, p: dict, modele_fiche, modele_rapprochement, aujourd_hui: str) -> dict:
+    """Une offre déjà en mémoire (collecte.py) : fiche, rapprochement, note."""
     fiche = faire_fiche(entete, texte, modele_fiche, aujourd_hui)
     rapprochement, notes = rapprocher_plusieurs(fiche, p, modele_rapprochement)
     return {
         "notes_des_passages": notes, "fiable": exigences_notees(fiche) >= EXIGENCES_MIN,
-        "fichier": fichier.name, "url": entete.get("url", ""),
+        "url": entete.get("url", ""),
         "note": note(fiche, rapprochement), "exigences_notees": exigences_notees(fiche),
         "trous": trous(fiche, rapprochement),
         "fiche": fiche.model_dump(), "rapprochement": rapprochement.model_dump(),

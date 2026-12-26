@@ -27,3 +27,6 @@ offres/fiches/
 profil_maitre.toml
 offres/echantillon/
 CLAUDE.md
+cv/
+photo.*
+offres/*_recherche.md

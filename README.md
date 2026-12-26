@@ -21,6 +21,9 @@ tous les jours.
 | Proactivité | Prend la parole à des rendez-vous programmés (minuteurs systemd) | `initiative.py`, `rendezvous.toml` |
 | Contrat de la semaine | Engagements signés le dimanche, notés la semaine suivante, bilan mensuel | `contrats.py` |
 | Recherche d'emploi | Fiche d'une offre, puis rapprochement avec un profil de faits sourcés | `offres.py`, `profil.py` |
+| Collecte d'offres | 59 entreprises par leurs API publiques (SmartRecruiters, Greenhouse, Ashby), tri par intitulé sans IA, distance au campus 42 le plus proche, envoi du matin avec avis 👍/👎 | `collecte.py`, `lieux.py`, `sources.toml`, `campus42.toml` |
+| CV adapté | Le modèle choisit des lignes dans le profil, le code retire ce qui n'y est pas ; PDF fabriqué sur place puis relu comme le ferait un logiciel de recrutement | `cv.py`, `cv_pdf.py` |
+| Choses en attente | Note ce qui dépend de l'utilisateur, vérifie seul qu'un site est revenu, relance sans insister | `attentes.py` |
 
 ```
 Telegram ──┐
