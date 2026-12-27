@@ -3,6 +3,7 @@
 Lancer : uv run --with pytest python -m pytest tests/
 """
 
+import json
 import httpx
 import pytest
 
@@ -299,7 +300,7 @@ def test_une_place_qui_paie_bien_remonte_a_contrat_egal(c):
     envoi = collecte.a_envoyer(c)
 
     assert [o["lieu"] for o in envoi] == ["Monaco", "Antibes, France"]
-    assert envoi[0]["atouts"] == ["place qui paie bien"] and "⭐ place qui paie bien" in collecte.message(envoi[0])
+    assert envoi[0]["atouts"] == ["Monaco", "place qui paie bien"] and "⭐ Monaco · place qui paie bien" in collecte.message(envoi[0])
 
 
 @pytest.mark.parametrize("campus, km, lieu, attendu", [
@@ -391,3 +392,105 @@ def test_un_lecteur_qui_leve_une_erreur_imprevue_est_porte_au_bilan(c, monkeypat
     bilan = collecte.collecter(c, [{"ats": "ashby", "id": "acme"}], client({}), JOUR)
 
     assert "KeyError" in bilan[0]["erreur"]
+
+
+@pytest.mark.parametrize("intitule, lieu", [
+    ("Technicien informatique", "Monaco"), ("Développeur Python", "Sophia Antipolis, France"),
+    ("Administrateur systèmes et réseaux", "Nice, Provence-Alpes-Côte d'Azur, France"), ("Software Engineer", "Valbonne, France")])
+def test_autour_de_nice_et_monaco_tout_poste_informatique_est_retenu(intitule, lieu):
+    assert collecte.retenue(intitule, lieu) is True
+
+
+@pytest.mark.parametrize("intitule, lieu", [
+    ("Développeur Python", "Paris, France"), ("Technicien informatique", ""), ("Commercial terrain", "Monaco"),
+    ("Directeur des systèmes d'information", "Nice, France"), ("Senior Software Engineer", "Sophia Antipolis, France"),
+    ("Architecte Cloud", "Biot, France"), ("Chef(fe) de projet opérationnel IT", "Biot, France"),
+    ("Développeur Golang confirmé H/F", "Biot, France"), ("Développeur/euse Expérimenté/e - Java", "Biot, France")])
+def test_l_elargissement_ne_vaut_ni_ailleurs_ni_pour_les_postes_hors_informatique_ou_de_direction(intitule, lieu):
+    assert collecte.retenue(intitule, lieu) is False
+
+
+def test_smartrecruiters_retient_un_poste_informatique_de_la_zone_prioritaire():
+    liste = {"totalFound": 2, "content": [
+        {"id": "1", "name": "Développeur Python", "location": {"fullLocation": "Sophia Antipolis, France"}, "company": {"name": "Acme"}},
+        {"id": "2", "name": "Développeur Python", "location": {"fullLocation": "Paris, France"}, "company": {"name": "Acme"}}]}
+    detail = {"postingUrl": "https://exemple.fr/1", "jobAd": {"sections": {"a": {"text": "<p>Texte</p>"}}}}
+    faux = client({"https://api.smartrecruiters.com/v1/companies/acme/postings": liste,
+                   "https://api.smartrecruiters.com/v1/companies/acme/postings/1": detail})
+
+    total, gardees = collecte.smartrecruiters(faux, "acme")
+
+    assert total == 2 and [o["lieu"] for o in gardees] == ["Sophia Antipolis, France"]
+
+
+def situer(c, n, campus, km, lieu):
+    c.execute("UPDATE offres SET localisee_le = ?, campus = ?, distance_km = ?, lieu = ? WHERE url = ?",
+              (JOUR, campus, km, lieu, f"https://exemple.fr/{n}"))
+
+
+def test_monaco_puis_le_secteur_de_nice_passent_avant_le_reste_quel_que_soit_le_contrat(c):
+    collecte.enregistrer(c, "ashby:acme", [offre(url=f"https://exemple.fr/{n}") for n in range(4)], JOUR)
+    situer(c, 0, "42 Paris", 5, "Paris, France")
+    situer(c, 1, "42 Nice", 12, "Sophia Antipolis, France")
+    situer(c, 2, "42 Nice", 15, "MONACO, Monaco")
+    situer(c, 3, "42 Nice", 300, "Ajaccio, France")
+    for n, (note, contrat) in enumerate(((95, "CDI"), (70, "stage"), (60, "stage"), (90, "CDI"))):
+        noter_avec(c, n, note, contrat)
+    c.execute("UPDATE offres SET a_distance = 1 WHERE url = 'https://exemple.fr/3'")
+
+    envoi = collecte.a_envoyer(c)
+
+    assert [o["lieu"] for o in envoi] == ["MONACO, Monaco", "Sophia Antipolis, France", "Paris, France", "Ajaccio, France"]
+    assert "Monaco" in envoi[0]["atouts"] and "secteur de Nice" in envoi[1]["atouts"]
+    assert collecte.bonus(envoi[1]["atouts"]) == 0
+
+
+def test_les_stages_de_fin_d_etudes_passent_apres_tout_le_reste(c):
+    base_situee(c, "Antibes, France", "Antibes, France", "Antibes, France", "Antibes, France")
+    noter_avec(c, 0, 100, "stage", diplome="Étudiant·e en dernière année d'école d'ingénieur")
+    noter_avec(c, 1, 60, "stage", diplome="Bac+3")
+    noter_avec(c, 2, 95, "stage")
+    noter_avec(c, 3, 90, "CDI", diplome="Bac+5")
+    c.execute("UPDATE offres SET intitule = 'Stage de fin d''études - IA' WHERE url = 'https://exemple.fr/2'")
+
+    assert [o["note"] for o in collecte.a_envoyer(c)] == [90, 60, 100, 95]
+
+
+def test_renoter_garde_la_fiche_l_envoi_et_l_avis_et_ne_change_que_la_note(c):
+    base_situee(c, "Antibes, France")
+    noter_avec(c, 0, 100, "stage")
+    c.execute("UPDATE offres SET envoyee_le = ?, avis = 1", (JOUR,))
+
+    faites = collecte.renoter(c, lambda fiche, url: {"note": 40, "fiable": True, "trous": [], "fiche": fiche,
+                                                      "rapprochement": {"ecarts": []}, "url": url}, "2026-12-28")
+
+    assert faites == 1
+    note, fiable, notee_le, envoyee_le, avis, resultat_ = c.execute("SELECT note, fiable, notee_le, envoyee_le, avis, resultat FROM offres").fetchone()
+    assert (note, fiable, notee_le, envoyee_le, avis) == (40, 1, "2026-12-28", JOUR, 1)
+    assert json.loads(resultat_)["fiche"]["contrat"] == "stage"
+
+
+def test_renoter_laisse_intacte_une_offre_dont_la_nouvelle_note_echoue(c):
+    base_situee(c, "Antibes, France")
+    noter_avec(c, 0, 77, "stage")
+
+    def casse(fiche, url):
+        raise RuntimeError("modèle en panne")
+
+    assert collecte.renoter(c, casse, "2026-12-28") == 0
+    assert c.execute("SELECT note, notee_le FROM offres").fetchone() == (77, JOUR)
+
+
+def test_une_offre_de_monaco_est_envoyee_meme_peu_fiable_avec_la_mention(c):
+    collecte.enregistrer(c, "ashby:acme", [offre(url=f"https://exemple.fr/{n}") for n in range(3)], JOUR)
+    situer(c, 0, "42 Nice", 15, "MONACO, Monaco")
+    situer(c, 1, "42 Nice", 12, "Sophia Antipolis, France")
+    situer(c, 2, "42 Nice", 15, "Monaco")
+    for n, note in enumerate((100, 100, 40)):
+        noter_avec(c, n, note, "CDI")
+    c.execute("UPDATE offres SET fiable = 0")
+
+    envoi = collecte.a_envoyer(c)
+
+    assert [o["lieu"] for o in envoi] == ["MONACO, Monaco"]
+    assert "note peu fiable" in collecte.message(envoi[0])

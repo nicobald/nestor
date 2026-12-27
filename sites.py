@@ -85,7 +85,7 @@ def convient(adresse: str, site: dict) -> bool:
         return False
     if site.get("mots"):
         return bool(re.search(site["mots"], adresse, re.I)) and not collecte.EXCLUSION.search(en_mots(adresse))
-    return collecte.retenue(en_mots(adresse))
+    return collecte.retenue(en_mots(adresse), en_mots(adresse))
 
 
 def fiche_de(page: str) -> dict:
@@ -156,7 +156,7 @@ def lire_site(client: httpx.Client, site: dict, connues: set[str], pause: float 
         except Exception as e:              # page au format inattendu : sautée, elle ne doit pas arrêter le matin
             print(f"⚠️ {adresse} : page illisible ({type(e).__name__})", file=sys.stderr)
             continue
-        if offre and (site.get("mots") or collecte.retenue(offre["intitule"])):
+        if offre and (site.get("mots") or collecte.retenue(offre["intitule"], offre.get("lieu") or "")):
             offres.append(offre)
     return len(adresses), offres
 

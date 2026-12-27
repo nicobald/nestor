@@ -1,7 +1,7 @@
 """Sous-agent alternance, étape 2 : la fiche d'une offre et son rapprochement avec le profil.
 
     texte de l'offre ──Haiku──> Fiche (toujours les mêmes champs)
-    Fiche + profil   ──Haiku──> pour chaque exigence, le fait du profil qui la prouve
+    Fiche + profil   ──Haiku──> pour chaque exigence ET chaque mission, le fait du profil qui la prouve
     puis le CODE vérifie les preuves citées et calcule la note.
 
 Règle « au culot » : un diplôme exigé, un autre contrat, un rythme imposé ou une date
@@ -21,7 +21,8 @@ import profil as profil_maitre
 
 MODELE = "anthropic:claude-haiku-5-5"
 DOSSIER_FICHES = Path(__file__).parent / "offres" / "fiches"
-POIDS_OBLIGATOIRE, POIDS_SOUHAITEE = 2, 1
+POIDS_OBLIGATOIRE, POIDS_SOUHAITEE, POIDS_MISSION = 2, 1, 1
+MISSIONS_MAX = 6
 ESSAIS = 3
 # Mesuré le 25/12/2026 sur 23 offres, 3 passages : la note bouge de 7 points en moyenne avec Haiku
 # (5 avec Sonnet, 28 fois plus cher). On fait donc 3 passages Haiku et on garde celui du milieu.
@@ -31,12 +32,14 @@ VALEUR = {"prouvée": 1.0, "partielle": 0.5, "absente": 0.0}
 # Hors de la note : le diplôme et les années d'expérience sont des écarts à traiter de front ;
 # les qualités humaines sont demandées par toutes les offres et ne se prouvent pas sur pièce.
 HORS_NOTE = {"diplôme", "expérience", "savoir-être"}
+# Mesuré le 27/12/2026 sur 177 offres : un tiers reposait sur deux exigences ou moins, parce que beaucoup d'offres
+# ne listent que des qualités humaines. Les missions (ce que le poste fait faire) comptent donc aussi dans la note.
 
 
 class Exigence(BaseModel):
     texte: str = Field(description="L'exigence, courte, dans les mots de l'offre")
     obligatoire: bool = Field(description="Vrai si l'offre l'impose ; faux si c'est un plus ou un souhait")
-    type: Literal["technique", "savoir-être", "langue", "diplôme", "expérience", "autre"]
+    type: Literal["technique", "savoir-être", "langue", "diplôme", "expérience", "autre", "mission"]
 
 
 class Fiche(BaseModel):
@@ -96,6 +99,7 @@ tu cherches dans le profil les faits qui la prouvent et tu cites leurs identifia
 - « prouvée » : un fait du profil montre exactement cela.
 - « partielle » : un fait voisin (autre outil du même genre, même compétence dans un autre contexte).
 - « absente » : rien dans le profil.
+Une ligne marquée « mission » est une tâche du poste : elle est « prouvée » si un fait du profil montre que le candidat a déjà fait ce travail, « partielle » s'il a fait un travail voisin.
 Tu ne cites que des identifiants présents dans le profil. Tu n'es pas complaisant : en cas de doute, « partielle ».
 Dans `ecarts`, tu listes UNIQUEMENT les vrais désaccords entre l'offre et le candidat : diplôme, contrat, rythme, \
 date de début, années d'expérience, pays. Une ligne courte par écart. Si l'offre ne précise pas un point, ou si le \
@@ -175,10 +179,16 @@ def note(fiche: Fiche, rapprochement: Rapprochement) -> int | None:
     for numero, exigence in enumerate(fiche.exigences):
         if exigence.type in HORS_NOTE:
             continue
-        poids = POIDS_OBLIGATOIRE if exigence.obligatoire else POIDS_SOUHAITEE
+        poids = POIDS_MISSION if exigence.type == "mission" else POIDS_OBLIGATOIRE if exigence.obligatoire else POIDS_SOUHAITEE
         total += poids
         obtenu += poids * VALEUR[couverture.get(numero, "absente")]
     return round(100 * obtenu / total) if total else None
+
+
+def avec_missions(fiche: Fiche) -> Fiche:
+    """La fiche telle qu'elle est notée : ses exigences, suivies de ses missions (jamais obligatoires)."""
+    missions = [Exigence(texte=m.strip(), obligatoire=False, type="mission") for m in fiche.missions if m.strip()]
+    return fiche.model_copy(update={"exigences": [*fiche.exigences, *missions[:MISSIONS_MAX]]})
 
 
 def exigences_notees(fiche: Fiche) -> int:
@@ -208,6 +218,10 @@ def faire_fiche(entete: dict, texte: str, modele, aujourd_hui: str) -> Fiche:
     return demander(modele, PROMPT_FICHE.format(aujourd_hui=aujourd_hui, entete=en_tete, texte=texte))
 
 
+def _etiquette(e: Exigence) -> str:
+    return "mission" if e.type == "mission" else f"{'obligatoire' if e.obligatoire else 'souhaitée'}, {e.type}"
+
+
 def rapprocher(fiche: Fiche, p: dict, modele) -> Rapprochement:
     angles = {a["id"]: a["titre"] for a in p.get("angles", [])}
     brut = demander(modele, PROMPT_RAPPROCHEMENT.format(
@@ -216,8 +230,7 @@ def rapprocher(fiche: Fiche, p: dict, modele) -> Rapprochement:
         angles="\n".join(f"[{i}] {titre}" for i, titre in angles.items()),
         intitule=fiche.intitule, entreprise=fiche.entreprise, contrat=fiche.contrat, lieu=fiche.lieu,
         diplome=fiche.diplome, experience=fiche.experience, rythme=fiche.rythme, debut=fiche.debut,
-        exigences="\n".join(f"{n}. [{'obligatoire' if e.obligatoire else 'souhaitée'}, {e.type}] {e.texte}"
-                            for n, e in enumerate(fiche.exigences)),
+        exigences="\n".join(f"{n}. [{_etiquette(e)}] {e.texte}" for n, e in enumerate(fiche.exigences)),
     ))
     return controler(brut, fiche, profil_maitre.identifiants(p), set(angles))
 
@@ -238,13 +251,23 @@ def traiter(fichier: Path, p: dict, modele_fiche, modele_rapprochement, aujourd_
 def traiter_texte(entete: dict, texte: str, p: dict, modele_fiche, modele_rapprochement, aujourd_hui: str) -> dict:
     """Une offre déjà en mémoire (collecte.py) : fiche, rapprochement, note."""
     fiche = faire_fiche(entete, texte, modele_fiche, aujourd_hui)
-    rapprochement, notes = rapprocher_plusieurs(fiche, p, modele_rapprochement)
+    return evaluer(fiche, p, modele_rapprochement, entete.get("url", ""))
+
+
+def evaluer(fiche: Fiche, p: dict, modele_rapprochement, url: str = "") -> dict:
+    """Rapprochement et note d'une fiche déjà faite. La note porte sur les exigences ET les missions ;
+    le rapprochement rangé ne garde que les exigences (le CV et la lettre s'en servent), les missions sont à côté."""
+    notee = avec_missions(fiche)
+    rapprochement, notes = rapprocher_plusieurs(notee, p, modele_rapprochement)
+    nombre = len(fiche.exigences)
+    sur_exigences = rapprochement.model_copy(update={"lignes": [l for l in rapprochement.lignes if l.exigence < nombre]})
+    missions = [{"mission": notee.exigences[l.exigence].texte, "couverture": l.couverture, "preuves": l.preuves}
+                for l in rapprochement.lignes if l.exigence >= nombre]
     return {
-        "notes_des_passages": notes, "fiable": exigences_notees(fiche) >= EXIGENCES_MIN,
-        "url": entete.get("url", ""),
-        "note": note(fiche, rapprochement), "exigences_notees": exigences_notees(fiche),
-        "trous": trous(fiche, rapprochement),
-        "fiche": fiche.model_dump(), "rapprochement": rapprochement.model_dump(),
+        "notes_des_passages": notes, "fiable": exigences_notees(notee) >= EXIGENCES_MIN, "url": url,
+        "note": note(notee, rapprochement), "exigences_notees": exigences_notees(notee),
+        "trous": trous(notee, rapprochement),
+        "fiche": fiche.model_dump(), "rapprochement": sur_exigences.model_dump(), "missions": missions,
     }
 
 

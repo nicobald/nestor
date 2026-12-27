@@ -220,3 +220,50 @@ def test_la_note_de_redaction_d_une_formation_est_montree_au_modele():
     p = {"formations": [{"id": "f-x", "titre": "Licence", "fin": "2020", "note_redaction": "NON TERMINÉE"}]}
 
     assert offres.profil_en_texte(p) == "[f-x] Formation : Licence,  (2020) [NON TERMINÉE]"
+
+
+def fiche_a_missions(*missions: str, exigences=()) -> Fiche:
+    return fiche(*exigences).model_copy(update={"missions": list(missions)})
+
+
+def test_les_missions_s_ajoutent_aux_exigences_pour_la_note_sans_changer_la_fiche():
+    la_fiche = fiche_a_missions("Tester la sécurité", " ", "Surveiller le réseau", exigences=[exigence("Anglais", type="langue")])
+
+    notee = offres.avec_missions(la_fiche)
+
+    assert [(e.texte, e.type, e.obligatoire) for e in notee.exigences[1:]] == [
+        ("Tester la sécurité", "mission", False), ("Surveiller le réseau", "mission", False)]
+    assert len(la_fiche.exigences) == 1
+
+
+def test_une_mission_pese_comme_une_exigence_souhaitee():
+    notee = offres.avec_missions(fiche_a_missions("Tester", "Surveiller", exigences=[exigence("Anglais", type="langue")]))
+
+    assert offres.note(notee, rapprochement(ligne(0, "prouvée"), ligne(1, "prouvée"), ligne(2, "absente", ()))) == 75
+
+
+def test_une_mission_non_couverte_n_est_pas_un_trou():
+    notee = offres.avec_missions(fiche_a_missions("Tester"))
+
+    assert offres.trous(notee, rapprochement(ligne(0, "absente", ()))) == []
+
+
+def test_une_offre_aux_exigences_maigres_devient_fiable_grace_a_ses_missions():
+    la_fiche = fiche_a_missions("Tester", "Surveiller", "Corriger", exigences=[exigence("Anglais", type="langue")])
+    faux = FauxModele(rapprochement(ligne(0, "prouvée"), ligne(1, "prouvée"), ligne(2, "partielle"), ligne(3, "absente", ())))
+
+    resultat = offres.evaluer(la_fiche, PROFIL, faux, "https://exemple.fr")
+
+    assert resultat["fiable"] is True and resultat["exigences_notees"] == 4 and resultat["note"] == 70
+    assert [l["exigence"] for l in resultat["rapprochement"]["lignes"]] == [0]
+    assert [(m["mission"], m["couverture"]) for m in resultat["missions"]] == [
+        ("Tester", "prouvée"), ("Surveiller", "partielle"), ("Corriger", "absente")]
+    assert resultat["fiche"]["exigences"] == la_fiche.model_dump()["exigences"]
+
+
+def test_le_modele_voit_les_missions_marquees_comme_telles():
+    faux = FauxModele(rapprochement())
+
+    offres.evaluer(fiche_a_missions("Tester la sécurité", exigences=[exigence()]), PROFIL, faux)
+
+    assert "1. [mission] Tester la sécurité" in faux.prompts[0] and "0. [obligatoire, technique] Docker" in faux.prompts[0]

@@ -9,6 +9,7 @@
     uv run python collecte.py collecter   ramène les nouvelles offres (gratuit)
     uv run python collecte.py noter [N]   fiche et note de N offres pas encore notées (10 par défaut)
     uv run python collecte.py liste       les offres notées, de la meilleure à la moins bonne
+    uv run python collecte.py renoter     refait la note de toutes les offres déjà notées, sans refaire leur fiche
     uv run python collecte.py matin       tout d'un coup : collecte, lieux, notes, envoi Telegram du jour
     uv run python collecte.py matin --sans-envoi     pareil, mais affiche au lieu d'envoyer
     uv run python collecte.py installer   le minuteur systemd qui lance « matin » chaque jour
@@ -46,6 +47,11 @@ HEURE_DU_MATIN = "*-*-* 09:30"
 # en dernier ; à contrat égal, la note, relevée d'un bonus pour les places qui paient bien et pour le
 # télétravail complet.
 RANG_CONTRAT = {"alternance": 0, "CDI": 0, "stage": 2}      # tout le reste : rang 1
+# Depuis le 27/12/2026 : Monaco d'abord, puis le secteur de Nice, puis le reste ;
+# et les stages réservés à une dernière année d'études tout à la fin, quels que soient leur lieu et leur note.
+CAMPUS_PRIORITAIRE = "42 Nice"
+MONACO = re.compile(r"monaco|monte.carlo", re.I)
+FIN_D_ETUDES = re.compile(r"fin d.[ée]tudes|end.of.stud|\bPFE\b|derni[èe]re année|final.year|last.year|master 2|\bM2\b", re.I)
 BONUS_LIEU = BONUS_TELETRAVAIL = 10
 # Capitales, Suisse, Luxembourg : le campus 42 le plus proche suffit à les reconnaître.
 CAMPUS_VALORISES = {"42 Paris", "42 Luxembourg", "42 Lausanne", "42 Zürich", "42 Berlin", "42 Madrid", "42 Brussels",
@@ -65,6 +71,15 @@ NIVEAU = re.compile(
     r"alternan|apprenti|stage\b|stagiaire|\bintern\b|internship|working student|werkstudent|trainee"
     r"|junior|graduate|d[ée]butant|entry.level", re.I)
 EXCLUSION = re.compile(r"senior|\blead\b|\bhead\b|principal|\bstaff\b|director|directeur|manager|expert", re.I)
+# Autour de Nice et de Monaco, tout poste informatique est gardé, même hors cyber et IA, même sans mot de niveau.
+SECTEUR = re.compile(r"\bnice\b|monaco|monte.carlo|sophia|antipolis|valbonne|\bbiot\b|antibes|cannes|mougins|grasse"
+                     r"|menton|cagnes|villeneuve.loubet|alpes.maritimes|saint.laurent.du.var|carros", re.I)
+# … sauf les postes qui demandent d'avoir déjà mené des projets (vu le 27/12/2026 : architectes, chefs de projet).
+CONFIRME = re.compile(r"architect|chef.{0,8}de projet|project manager|confirm|exp[ée]riment|experienced|responsable", re.I)
+INFORMATIQUE = re.compile(
+    r"informati|d[ée]velopp|developer|software|logiciel|r[ée]seau|network|syst[èe]m|devops|cloud|\bdata\b"
+    r"|\bit\b|technicien support|support technique|helpdesk|\bweb\b|python|full.?stack|back.?end|front.?end"
+    r"|administrat(eur|rice) (syst|r[ée]s|base)|\bsysadmin\b|infrastructure", re.I)
 # Noms de divisions qui contiennent un mot du domaine sans que le poste en relève (vu chez Sopra Steria).
 FAUX_AMIS = re.compile(r"d[ée]fense\s*(&|et)\s*s[ée]curit[ée]", re.I)
 EN_PARALLELE = 4                # offres notées en même temps (la note prend 4 appels par offre)
@@ -74,9 +89,15 @@ class SourceEnPanne(RuntimeError):
     """Une source n'a pas répondu comme prévu (le message dit laquelle et pourquoi)."""
 
 
-def retenue(intitule: str) -> bool:
+def retenue(intitule: str, lieu: str = "") -> bool:
     intitule = FAUX_AMIS.sub(" ", intitule)
-    return bool(DOMAINE.search(intitule) and NIVEAU.search(intitule) and not EXCLUSION.search(intitule))
+    if EXCLUSION.search(intitule):
+        return False
+    if DOMAINE.search(intitule) and NIVEAU.search(intitule):
+        return True
+    if not (lieu and SECTEUR.search(lieu)) or CONFIRME.search(intitule):
+        return False
+    return bool(INFORMATIQUE.search(intitule) or DOMAINE.search(intitule))
 
 
 class _Texte(HTMLParser):
@@ -123,7 +144,7 @@ def smartrecruiters(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
         total = page.get("totalFound", 0)
         annonces = page.get("content", [])
         for annonce in annonces:
-            if not retenue(annonce.get("name", "")):
+            if not retenue(annonce.get("name", ""), annonce.get("location", {}).get("fullLocation", "")):
                 continue
             detail = _json(client, f"{base}/{annonce['id']}")
             sections = detail.get("jobAd", {}).get("sections", {})
@@ -156,7 +177,7 @@ def greenhouse(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
         "publie_le": (a.get("first_published") or a.get("updated_at") or "")[:10],
         "a_distance": "remote" in (a.get("location") or {}).get("name", "").lower(),
         "texte": en_texte(a.get("content", "")),
-    } for a in annonces if retenue(a.get("title", ""))]
+    } for a in annonces if retenue(a.get("title", ""), (a.get("location") or {}).get("name", ""))]
 
 
 def ashby(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
@@ -171,7 +192,7 @@ def ashby(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
         "publie_le": (a.get("publishedAt") or "")[:10],
         "a_distance": a.get("workplaceType") == "Remote",
         "texte": a.get("descriptionPlain") or en_texte(a.get("descriptionHtml", "")),
-    } for a in annonces if retenue(a.get("title", ""))]
+    } for a in annonces if retenue(a.get("title", ""), str(a.get("location") or ""))]
 
 
 def lever(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
@@ -190,7 +211,7 @@ def lever(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
         "publie_le": date.fromtimestamp(a["createdAt"] / 1000).isoformat() if a.get("createdAt") else "",
         "a_distance": a.get("workplaceType") == "remote",
         "texte": texte(a),
-    } for a in annonces if retenue(a.get("text", ""))]
+    } for a in annonces if retenue(a.get("text", ""), str((a.get("categories") or {}).get("location") or ""))]
 
 
 LECTEURS = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "ashby": ashby, "lever": lever}
@@ -310,22 +331,41 @@ def contrat_du_profil() -> str:
 def a_envoyer(c: sqlite3.Connection, combien: int = ENVOIS_PAR_MATIN, contrat_alternance: str = "apprentissage") -> list[dict]:
     """Les meilleures offres jamais envoyées : note fiable, au-dessus du seuil, à portée d'un campus."""
     lignes = c.execute(
-        "SELECT rowid, note, entreprise, intitule, lieu, campus, distance_km, url, resultat, a_distance, publie_le "
-        f"FROM offres WHERE envoyee_le IS NULL AND fiable = 1 AND note >= ? AND {A_PORTEE}", (NOTE_MIN_ENVOI,))
-    cles = ("id", "note", "entreprise", "intitule", "lieu", "campus", "distance_km", "url", "resultat", "a_distance", "publie_le")
+        "SELECT rowid, note, entreprise, intitule, lieu, campus, distance_km, url, resultat, a_distance, publie_le, fiable "
+        f"FROM offres WHERE envoyee_le IS NULL AND note >= ? AND {A_PORTEE}", (NOTE_MIN_ENVOI,))
+    cles = ("id", "note", "entreprise", "intitule", "lieu", "campus", "distance_km", "url", "resultat", "a_distance", "publie_le", "fiable")
     candidates = [dict(zip(cles, ligne)) for ligne in lignes]
+    # Une note peu fiable écarte l'offre, sauf à Monaco : là-bas il veut tout voir (27/12/2026).
+    candidates = [o for o in candidates if o["fiable"] or MONACO.search(o["lieu"] or "")]
     for offre in candidates:
         offre["contrat"] = json.loads(offre["resultat"])["fiche"].get("contrat", "")
         offre["atouts"] = atouts(offre)
     candidates = [o for o in candidates if signable(o, contrat_alternance)]
     candidates.sort(key=lambda o: o["publie_le"] or "", reverse=True)       # à égalité, la plus récente
-    candidates.sort(key=lambda o: (RANG_CONTRAT.get(o["contrat"], 1), -(o["note"] + bonus(o["atouts"]))))
+    candidates.sort(key=lambda o: (fin_d_etudes(o), rang_zone(o), RANG_CONTRAT.get(o["contrat"], 1),
+                                   -(o["note"] + bonus(o["atouts"]))))
     return candidates[:combien]
+
+
+def rang_zone(offre: dict) -> int:
+    """0 : Monaco. 1 : à portée du campus de Nice. 2 : tout le reste."""
+    if MONACO.search(offre.get("lieu") or ""):
+        return 0
+    proche = offre.get("campus") == CAMPUS_PRIORITAIRE and (offre.get("distance_km") or 0) <= lieux.RAYON_KM
+    return 1 if proche and offre.get("distance_km") is not None else 2
+
+
+def fin_d_etudes(offre: dict) -> bool:
+    """Vrai pour un stage réservé à une dernière année d'études, d'après son intitulé ou le diplôme demandé."""
+    fiche = json.loads(offre["resultat"])["fiche"] if offre.get("resultat") else {}
+    if fiche.get("contrat", offre.get("contrat")) != "stage":
+        return False
+    return bool(FIN_D_ETUDES.search(f"{offre.get('intitule') or ''} {fiche.get('diplome') or ''}"))
 
 
 def atouts(offre: dict) -> list[str]:
     """Ce qui fait remonter une offre : une place qui paie bien, le télétravail complet."""
-    trouves = []
+    trouves = [("Monaco", "secteur de Nice")[rang_zone(offre)]] if rang_zone(offre) < 2 else []
     proche = offre.get("campus") in CAMPUS_VALORISES and (offre.get("distance_km") or 0) <= lieux.RAYON_KM
     if proche or LIEUX_VALORISES.search(offre.get("lieu") or ""):
         trouves.append("place qui paie bien")
@@ -349,6 +389,8 @@ def message(offre: dict) -> str:
               f"📄 {fiche['contrat']}" + (f" · début {fiche['debut']}" if fiche.get("debut") else "")]
     if offre.get("atouts"):
         lignes.append("⭐ " + " · ".join(offre["atouts"]))
+    if not offre.get("fiable", True):
+        lignes.append("⚠️ note peu fiable : l'offre dit trop peu de choses pour être bien évaluée")
     if resultat["trous"]:
         lignes.append("❓ Il te manque : " + " ; ".join(resultat["trous"][:3]))
     if rapprochement["ecarts"]:
@@ -449,6 +491,39 @@ def _afficher_bilan(bilan: list[dict]) -> None:
           f"{sum(1 for b in bilan if b['erreur'])} source(s) en panne sur {len(bilan)}.")
 
 
+def renoter(c: sqlite3.Connection, evaluer, jour: str) -> int:
+    """Refait la note de chaque offre déjà notée à partir de sa fiche rangée : `evaluer(fiche, url)` rend le nouveau
+    résultat. L'envoi et l'avis ne bougent pas ; une offre dont la nouvelle note échoue garde l'ancienne."""
+    lignes = c.execute("SELECT url, entreprise, intitule, resultat FROM offres WHERE resultat IS NOT NULL").fetchall()
+
+    def une(ligne):
+        try:
+            return ligne, evaluer(json.loads(ligne[3])["fiche"], ligne[0])
+        except Exception as e:          # une offre qui échoue garde sa note et n'arrête pas les autres
+            return ligne, e
+
+    with ThreadPoolExecutor(EN_PARALLELE) as fil:
+        faites = list(fil.map(une, lignes))
+    reussies = 0
+    for (url, entreprise, intitule, _), resultat in faites:
+        if isinstance(resultat, Exception):
+            print(f"❌ {entreprise} · {intitule} : {type(resultat).__name__} : {str(resultat)[:200]}")
+            continue
+        noter(c, {"url": url}, resultat, jour)
+        reussies += 1
+    return reussies
+
+
+def _renoter_tout(c: sqlite3.Connection, jour: str) -> None:
+    import offres
+    import profil as profil_maitre
+    from couts import modele
+
+    p = profil_maitre.charger()
+    modele_rapprochement = modele(offres.MODELE, "alternance-rapprochement", max_tokens=4000).with_structured_output(offres.Rapprochement)
+    print(f"{renoter(c, lambda fiche, url: offres.evaluer(offres.Fiche(**fiche), p, modele_rapprochement, url), jour)} offre(s) renotée(s).")
+
+
 def _noter_les_nouvelles(c: sqlite3.Connection, combien: int, jour: str) -> None:
     import offres                       # importés ici : la collecte seule n'a besoin ni du profil ni des modèles
     import profil as profil_maitre
@@ -498,6 +573,8 @@ def main(args: list[str]) -> None:
         installer()
     elif commande == "noter":
         _noter_les_nouvelles(db(), int(args[1]) if len(args) > 1 else NOTER_PAR_DEFAUT, jour)
+    elif commande == "renoter":
+        _renoter_tout(db(), jour)
     elif commande == "liste":
         for note, fiable, entreprise, intitule, lieu, publie_le, url in classement(db()):
             print(f"{note if note is not None else '?':>3}/100 {'' if fiable else '(peu fiable) '}· {entreprise} · {intitule} · {lieu} · {publie_le}\n        {url}")
