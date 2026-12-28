@@ -76,6 +76,8 @@ SECTEUR = re.compile(r"\bnice\b|monaco|monte.carlo|sophia|antipolis|valbonne|\bb
                      r"|menton|cagnes|villeneuve.loubet|alpes.maritimes|saint.laurent.du.var|carros", re.I)
 # … sauf les postes qui demandent d'avoir déjà mené des projets (vu le 27/12/2026 : architectes, chefs de projet).
 CONFIRME = re.compile(r"architect|chef.{0,8}de projet|project manager|confirm|exp[ée]riment|experienced|responsable", re.I)
+# … ni les métiers de vente et de recrutement dont l'intitulé cite l'informatique (vu le 27/12/2026).
+HORS_METIER = re.compile(r"commercial|\bsales\b|business develop|ing[ée]nieur.{0,3}d.affaires|recrut|recruit|marketing|account", re.I)
 INFORMATIQUE = re.compile(
     r"informati|d[ée]velopp|developer|software|logiciel|r[ée]seau|network|syst[èe]m|devops|cloud|\bdata\b"
     r"|\bit\b|technicien support|support technique|helpdesk|\bweb\b|python|full.?stack|back.?end|front.?end"
@@ -95,7 +97,7 @@ def retenue(intitule: str, lieu: str = "") -> bool:
         return False
     if DOMAINE.search(intitule) and NIVEAU.search(intitule):
         return True
-    if not (lieu and SECTEUR.search(lieu)) or CONFIRME.search(intitule):
+    if not (lieu and SECTEUR.search(lieu)) or CONFIRME.search(intitule) or HORS_METIER.search(intitule):
         return False
     return bool(INFORMATIQUE.search(intitule) or DOMAINE.search(intitule))
 
@@ -214,7 +216,24 @@ def lever(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
     } for a in annonces if retenue(a.get("text", ""), str((a.get("categories") or {}).get("location") or ""))]
 
 
-LECTEURS = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "ashby": ashby, "lever": lever}
+def recruitee(client: httpx.Client, ident: str) -> tuple[int, list[dict]]:
+    """https://{entreprise}.recruitee.com/api/offers/ : la liste complète, texte compris."""
+    donnees = _json(client, f"https://{ident}.recruitee.com/api/offers/")
+    annonces = donnees.get("offers", []) if isinstance(donnees, dict) else []
+    return len(annonces), [{
+        "url": a.get("careers_url", ""),
+        "entreprise": a.get("company_name") or ident.capitalize(),
+        "intitule": a["title"],
+        "lieu": a.get("location") or a.get("city") or "",
+        "contrat": a.get("employment_type_code") or "",
+        "publie_le": str(a.get("published_at") or "")[:10],
+        "a_distance": bool(a.get("remote")),
+        "texte": "\n\n".join(en_texte(a.get(cle) or "") for cle in ("description", "requirements")).strip(),
+    } for a in annonces if retenue(a.get("title", ""), str(a.get("location") or a.get("city") or ""))]
+
+
+LECTEURS = {"smartrecruiters": smartrecruiters, "greenhouse": greenhouse, "ashby": ashby, "lever": lever,
+            "recruitee": recruitee}
 
 
 def charger_sources(fichier: Path | None = None) -> list[dict]:
@@ -478,6 +497,11 @@ def matin(sans_envoi: bool, jour: str) -> None:
         import attentes
         with httpx.Client(headers={"User-Agent": "collecteur-offres/1.0"}) as client:
             attentes.passage(attentes.db(), date.fromisoformat(jour), client, sortie)
+        import suivi                        # enfin les candidatures envoyées : réponses reçues, relances dues
+        try:
+            suivi.passage_du_jour(sortie, date.fromisoformat(jour))
+        except Exception as e:              # le suivi ne doit jamais faire échouer le passage du matin
+            print(f"⚠️ suivi des candidatures : {type(e).__name__} : {e}")
     print(f"{envoyees} offre(s) {'affichée(s)' if sans_envoi else 'envoyée(s) sur Telegram'}.")
 
 

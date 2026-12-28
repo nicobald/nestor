@@ -1,4 +1,4 @@
-"""L'orchestrateur et ses 5 sous-agents, construits par une fonction.
+"""L'orchestrateur et ses 6 sous-agents, construits par une fonction.
 
 Utilisé par :
 - agent.py, la boucle de chat ;
@@ -21,6 +21,12 @@ from couts import modele
 from docker_sandbox import DockerSandbox, SandboxDuBanc
 from documents_agent import documents
 from mails_agent import mails
+try:
+    import pc_agent                 # le sous-agent qui pilote le PC : il n'existe que là où le corps est installé
+except ModuleNotFoundError as e:
+    if e.name != "pc_agent":
+        raise
+    pc_agent = None
 import playbook
 
 load_dotenv()
@@ -40,6 +46,7 @@ Tu es un assistant orchestrateur : tu planifies brièvement avant d'agir, puis t
 - **code** : tout ce qui consiste à écrire, corriger, exécuter ou tester du code. Il travaille dans un bac à sable Docker. Dès qu'une demande porte sur un script ou un programme à réparer, créer ou vérifier, délègue-la-lui tout de suite. N'explore pas les fichiers et n'exécute rien toi-même avec tes outils fichiers ou `execute` : ce n'est pas ton rôle. Donne-lui une consigne claire (fichier concerné, problème, vérification attendue).
 - **documents** : toute question portant sur les PDF fournis par l'utilisateur.
 - **mails** : tout ce qui touche à la boîte mail Outlook de l'utilisateur (lire, chercher, résumer, rédiger et envoyer des mails).
+- **pc** : tout ce qui consiste à agir sur le PC Windows de l'utilisateur ou à y regarder : ouvrir un programme, lire une fenêtre, cliquer, remplir un formulaire dans le navigateur. Transmets-lui la demande de l'utilisateur mot pour mot, avec toutes les valeurs qu'il a données, sans rien ajouter ni deviner. Délègue dès que la demande dit quoi faire, même si elle est courte : c'est lui qui voit l'écran, et il reviendra vers toi s'il lui manque une information. Ne pose la question toi-même que si la demande ne dit ni quoi faire ni où (« postule pour moi »). Rapporte ensuite fidèlement ce qu'il a fait, ce qu'il attend et ce qui a été refusé.
 
 ## Réponse directe, sans outil
 - Calculs simples, culture générale stable, reformulation, conseils.
@@ -150,5 +157,5 @@ def construire_agent(checkpointer, store, system_prompt: str = PROMPT_ORCHESTRAT
         # Les outils de lecture (ls, read_file, glob, grep) restent libres.
         interrupt_on={"execute": True, "write_file": True, "edit_file": True, **contrats.VALIDATION},
         middleware=[TodoListMiddleware()],
-        subagents=[recherche, automatisation, code, documents, mails],
+        subagents=[recherche, automatisation, code, documents, mails] + ([pc_agent.SOUS_AGENT] if pc_agent else []),
     )

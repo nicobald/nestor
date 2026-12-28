@@ -241,3 +241,40 @@ def test_une_erreur_imprevue_dans_un_site_est_portee_au_bilan_sans_arreter_les_a
     bilan = sites.collecter(c, [SITE, autre], client, JOUR, pause=0)
 
     assert "TypeError" in bilan[0]["erreur"] and len(bilan) == 2
+
+
+@pytest.mark.parametrize("adresse, site", [
+    ("https://careers.sbmoffshore.com/job/Monaco-IT-Support-Specialist/1379894157/", {}),
+    ("https://jobs.atos.net/job/Valbonne-D%C3%A9veloppeur-JavaAngular-FH/1370202333/", {}),
+    ("https://careers.synopsys.com/job/biot/agentic-ai-for-embedded-software-engineering-internship/44408/104600031792", {}),
+    ("https://monaco-telecom.mc/carrieres/technicien-reseau/", {"lieu": "Monaco"})])
+def test_une_adresse_qui_finit_par_un_numero_ou_sans_ville_est_quand_meme_comprise(adresse, site):
+    assert sites.convient(adresse, site) is True
+
+
+@pytest.mark.parametrize("adresse, site", [
+    ("https://careers.sbmoffshore.com/job/Monaco-Sales-Manager-FPSO/1376348957/", {}),
+    ("https://careers.sbmoffshore.com/job/Monaco-Apprentice-Accountant-Officer/1373303257/", {}),
+    ("https://monaco-telecom.mc/carrieres/conseiller-sav/", {"lieu": "Monaco"}),
+    ("https://jobs.atos.net/job/Lyon-D%C3%A9veloppeur-Java-FH/1370202333/", {})])
+def test_hors_informatique_ou_hors_zone_l_adresse_reste_ecartee(adresse, site):
+    assert sites.convient(adresse, site) is False
+
+
+def test_en_mots_prend_le_dernier_morceau_qui_porte_des_lettres():
+    assert sites.en_mots("https://x.fr/job/Monaco-IT-Support-Specialist/1379894157/") == "Monaco IT Support Specialist"
+
+
+def test_sans_fiche_ni_lieu_declare_la_ville_vient_de_l_adresse_retenue_par_le_filtre():
+    page = "<html><h1>Développeur Java/Angular F/H</h1><p>" + "Le poste. " * 40 + "</p></html>"
+    site = {"nom": "Atos", "filtre": "/job/(Valbonne|Sophia|Nice)"}
+
+    offre = sites.en_offre(page, "https://jobs.exemple/job/Valbonne-D%C3%A9veloppeur-JavaAngular-FH/1370202333/", site)
+
+    assert offre["lieu"] == "Valbonne" and offre["intitule"] == "Développeur Java/Angular F/H"
+
+
+def test_sans_groupe_dans_le_filtre_le_lieu_reste_vide():
+    page = "<html><h1>Développeur</h1></html>"
+
+    assert sites.en_offre(page, "https://x.exemple/job/dev/1/", {"nom": "X", "filtre": "/job/"})["lieu"] == ""

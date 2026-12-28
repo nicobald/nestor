@@ -81,6 +81,28 @@ uv run python telegram_bot.py     # dans un autre terminal
 Les fichiers de `deploy/` installent le tout comme services systemd. Les chemins qu'ils contiennent sont
 ceux de ma machine, à adapter.
 
+### Le guichet des accords
+
+Quand l'agent pilote le PC (`pc.py`), les gestes qui engagent attendent un accord donné avec une clé que
+l'agent n'a pas. Cette clé est portée par `guichet.py`, et par lui seul :
+
+- il tourne sous son propre utilisateur Linux (`nestor-guichet`, sans session ni sudo), depuis `/opt/nestor-guichet`
+  que seul root peut modifier ; il ne dépend que de Python ;
+- la clé et son jeton Telegram sont dans `/etc/nestor`, lisibles par root seul, remis par systemd ;
+- il n'accorde que sur un message qu'il a envoyé lui-même et que personne n'a retouché (texte, image, mise en
+  forme, boutons).
+
+```bash
+sudo bash deploy/installer_guichet.sh                # relais : il écoute Telegram et repasse le reste au bot
+sudo bash deploy/installer_guichet.sh --bot-a-part   # son propre bot Telegram (créé chez @BotFather)
+bash deploy/essai_installateur.sh                    # essaie l'installateur dans un conteneur jetable
+```
+
+En relais, le bot et le guichet partagent le même jeton Telegram : un programme qui tourne sous le compte de
+l'agent pourrait retoucher les messages qui précèdent une demande (texte long, aperçu). Avec un bot à part,
+il ne le peut plus. Dans les deux cas, le guichet protège la clé face à un agent limité à ses outils, pas
+face à un compte déjà compromis.
+
 ## Tests
 
 ```bash

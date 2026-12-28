@@ -21,6 +21,7 @@ deploy/orchestr-veille.service
 deploy/orchestr-veille.timer
 deploy/orchestr.service
 deploy/wsl-au-demarrage.ps1
+demarrage.py
 docker_sandbox.py
 documents_agent.py
 eval.py
@@ -53,6 +54,7 @@ rendezvous.exemple.toml
 service.py
 sites.py
 sources.toml
+suivi.py
 telegram_bot.py
 tests/test_attentes.py
 tests/test_candidature.py
@@ -60,6 +62,7 @@ tests/test_collecte.py
 tests/test_contrats.py
 tests/test_cv.py
 tests/test_cv_pdf.py
+tests/test_demarrage.py
 tests/test_initiative.py
 tests/test_lettre.py
 tests/test_lieux.py
@@ -67,6 +70,7 @@ tests/test_offres.py
 tests/test_profil.py
 tests/test_publier.py
 tests/test_sites.py
+tests/test_suivi.py
 uv.lock
 veille.py
 web/index.html

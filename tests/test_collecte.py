@@ -494,3 +494,29 @@ def test_une_offre_de_monaco_est_envoyee_meme_peu_fiable_avec_la_mention(c):
 
     assert [o["lieu"] for o in envoi] == ["MONACO, Monaco"]
     assert "note peu fiable" in collecte.message(envoi[0])
+
+
+def test_recruitee_rend_les_offres_retenues_avec_leur_texte_et_leur_lieu():
+    annonce = {"title": "Ingénieur test logiciel H/F", "location": "Valbonne, Provence-Alpes-Côte d'Azur, France",
+               "careers_url": "https://acme.recruitee.com/o/test", "company_name": "Acme Tech", "remote": False,
+               "published_at": "2026-12-16 17:07:32 UTC", "employment_type_code": "fulltime_permanent",
+               "description": "<p>Le poste.</p>", "requirements": "<ul><li>Python</li></ul>"}
+    faux = client({"acme.recruitee.com/api/offers": {"offers": [annonce, {**annonce, "title": "VP Europe Accès au marché"}]}})
+
+    total, gardees = collecte.recruitee(faux, "acme")
+
+    assert total == 2 and len(gardees) == 1
+    o = gardees[0]
+    assert (o["url"], o["entreprise"], o["lieu"], o["publie_le"], o["a_distance"]) == (
+        "https://acme.recruitee.com/o/test", "Acme Tech", "Valbonne, Provence-Alpes-Côte d'Azur, France", "2026-12-16", False)
+    assert "Le poste." in o["texte"] and "Python" in o["texte"]
+
+
+def test_recruitee_sans_offres_ne_plante_pas():
+    assert collecte.recruitee(client({"vide.recruitee.com/api/offers": {}}), "vide") == (0, [])
+
+
+@pytest.mark.parametrize("intitule", ["Stagiaire Assistant Développement Commercial H/F", "Business Developer IT",
+                                      "Chargé de recrutement IT", "Ingénieur d'affaires informatique", "Sales Engineer Cloud"])
+def test_autour_de_nice_un_poste_de_vente_ou_de_recrutement_n_est_pas_de_l_informatique(intitule):
+    assert collecte.retenue(intitule, "Valbonne, France") is False

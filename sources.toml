@@ -271,3 +271,69 @@ rss = "https://ictjobs.ch/sitemap.rss"
 pays = "Suisse"
 pages = true
 villes = ["Zürich", "Zurich", "Lausanne", "Genève", "Geneva", "Genf", "Bern", "Basel", "Winterthur", "Luzern", "Zug", "St. Gallen", "Lugano", "Neuchâtel", "Fribourg", "Baden"]
+
+# --- Secteur Nice - Monaco (27/12/2026) : employeurs trouvés par recherche, identifiants vérifiés ce jour.
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Septeo"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "NEXTON"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "EVERIENCE"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "Iliad-Free"
+[[entreprises]]
+ats = "smartrecruiters"
+id = "YouStock"
+[[entreprises]]
+ats = "lever"
+id = "outsight"
+
+[[sites]]
+nom = "SBM Offshore"
+sitemap = "https://careers.sbmoffshore.com/sitemap.xml"
+filtre = "/job/Monaco-"
+lieu = "Monaco"
+
+[[sites]]
+nom = "Atos"
+sitemap = "https://jobs.atos.net/sitemap.xml"
+filtre = "/job/(Valbonne|Sophia|Nice|Biot|Monaco)"
+
+[[sites]]
+nom = "Monaco Telecom"
+sitemap = "https://monaco-telecom.mc/page-sitemap.xml"
+filtre = "/carrieres/[^/]+/"
+lieu = "Monaco"
+
+[[sites]]
+nom = "Synopsys"
+sitemap = "https://careers.synopsys.com/sitemap.xml"
+filtre = "/job/(biot|sophia|valbonne|nice)"
+
+# Deux sites d'annonces informatiques dont l'adresse de chaque offre porte la ville. Conditions d'utilisation
+# non lues : lecture du plan du site public seulement, une fois par jour.
+[[sites]]
+nom = "Free-Work"
+sitemap = "https://statics.free-work.com/sitemap-job-postings-fr--tech.xml"
+filtre = "(?i)(-|/)(nice|monaco|sophia-antipolis|valbonne|biot|antibes|cannes|mougins|carros|grasse|menton)(-|/|$)"
+
+[[sites]]
+nom = "LesJeudis"
+sitemap = "https://lesjeudis.com/sitemap/offre.xml"
+filtre = "(?i)(-|/)(nice|monaco|sophia-antipolis|valbonne|biot|antibes|cannes|mougins|carros|grasse|menton)(-|/|$)"
+
+[[flux]]
+nom = "evroc"
+rss = "https://evrocab-1692891239.teamtailor.com/jobs.rss"
+villes = ["Sophia Antipolis", "Stockholm"]
+
+[[entreprises]]
+ats = "recruitee"
+id = "mediantechnologies"
+[[entreprises]]
+ats = "recruitee"
+id = "instantsystem"

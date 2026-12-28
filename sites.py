@@ -73,8 +73,16 @@ def _lire(client: httpx.Client, url: str) -> str:
 
 def en_mots(adresse: str) -> str:
     """La fin de l'adresse, lisible : « /job/Nice/Internship---Security-engineer_R123 » → « Internship Security engineer R123 »."""
-    fin = urllib.parse.unquote(adresse.rstrip("/").rsplit("/", 1)[-1])
+    morceaux = [urllib.parse.unquote(m) for m in urllib.parse.urlsplit(adresse).path.split("/") if m]
+    # certains sites terminent l'adresse par un numéro (« /job/Monaco-IT-Support/1379894157/ ») : on remonte au texte
+    fin = next((m for m in reversed(morceaux) if re.search(r"[^\W\d_]{3}", m)), "")
     return re.sub(r"[-_+%\d]*[-_+]+", " ", fin).strip()
+
+
+def lieu_de(adresse: str, site: dict) -> str:
+    """Où chercher la ville : tout le chemin de l'adresse, et le lieu déclaré pour le site."""
+    chemin = urllib.parse.unquote(urllib.parse.urlsplit(adresse).path)
+    return f"{re.sub(r'[-_/+]+', ' ', chemin)} {site.get('lieu', '')}"
 
 
 def convient(adresse: str, site: dict) -> bool:
@@ -85,7 +93,7 @@ def convient(adresse: str, site: dict) -> bool:
         return False
     if site.get("mots"):
         return bool(re.search(site["mots"], adresse, re.I)) and not collecte.EXCLUSION.search(en_mots(adresse))
-    return collecte.retenue(en_mots(adresse), en_mots(adresse))
+    return collecte.retenue(en_mots(adresse), lieu_de(adresse, site))
 
 
 def fiche_de(page: str) -> dict:
@@ -120,6 +128,12 @@ def _lieu(fiche: dict) -> str:
                      if isinstance(x, str) and x)
 
 
+def _ville_du_filtre(adresse: str, site: dict) -> str:
+    """La ville que le filtre du site a reconnue dans l'adresse : « /job/(Valbonne|Nice) » → « Valbonne »."""
+    trouve = re.search(site["filtre"], urllib.parse.unquote(adresse), re.I) if site.get("filtre") else None
+    return (trouve.group(1) or "").strip("-/ ") if trouve and trouve.groups() else ""
+
+
 def en_offre(page: str, adresse: str, site: dict) -> dict | None:
     """L'offre lue dans une page ; None si la page n'a ni fiche ni titre."""
     fiche = fiche_de(page)
@@ -134,7 +148,7 @@ def en_offre(page: str, adresse: str, site: dict) -> dict | None:
     contrat = fiche.get("employmentType") or ""
     return {"url": adresse, "intitule": titre, "texte": texte[:TEXTE_MAX],
             "entreprise": (employeur.get("name") if isinstance(employeur, dict) else "") or site["nom"],
-            "lieu": _lieu(fiche) or site.get("lieu", ""),
+            "lieu": _lieu(fiche) or site.get("lieu", "") or _ville_du_filtre(adresse, site),
             "contrat": ", ".join(contrat) if isinstance(contrat, list) else str(contrat),
             "publie_le": str(fiche.get("datePosted") or "")[:10], "a_distance": fiche.get("jobLocationType") == "TELECOMMUTE"}
 

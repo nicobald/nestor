@@ -18,6 +18,7 @@ Usage :
 import os
 import sqlite3
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
@@ -37,6 +38,7 @@ load_dotenv()  # la clé API est dans .env ; couts.py doit marcher même import�
 CHEMIN_DB = Path(os.environ.get("ORCHESTR_DB", Path.home() / ".local/share/orchestr/agent.db"))
 CHEMIN_DB.parent.mkdir(parents=True, exist_ok=True)
 
+DUREE_TACHE = 1800.0    # secondes : une tâche plafonnée oubliée se ferme seule
 BUDGET_EUR = 100.0      # plafond mensuel (crédits API du forfait Max)
 SEUIL_ALERTE = 0.8      # alerte à 80 %
 TAUX_USD_EUR = 0.87     # Anthropic facture en dollars : taux approximatif, à ajuster
@@ -86,6 +88,7 @@ class Compteur(BaseCallbackHandler):
         self.verrou = threading.Lock()  # les sous-agents peuvent appeler en parallèle
         self.agents: dict[UUID, str] = {}
         self.alertes: list = [print]    # plus tard : Telegram
+        self.tache: dict | None = None  # une tâche plafonnée en cours (ex. une mission sur le PC)
         self._db = None
 
     # --- la base -------------------------------------------------------------
@@ -104,11 +107,43 @@ class Compteur(BaseCallbackHandler):
             total = self.db().execute("SELECT COALESCE(SUM(cout_usd), 0) FROM couts WHERE mois = ?", (mois,)).fetchone()[0]
         return total * TAUX_USD_EUR
 
+    # --- le plafond d'une tâche ----------------------------------------------
+    def ouvrir_tache(self, nom: str, plafond_eur: float, duree_max: float = DUREE_TACHE) -> None:
+        """À partir de maintenant, les appels comptent aussi pour cette tâche ; au-delà du plafond, ils sont bloqués.
+        Une seule tâche à la fois ; elle se ferme seule après `duree_max` secondes (une tâche oubliée ne bloque pas tout)."""
+        with self.verrou:
+            self.tache = {"nom": nom, "plafond": plafond_eur, "depense": 0.0, "fin": time.monotonic() + duree_max}
+
+    def fermer_tache(self) -> float:
+        """Ferme la tâche en cours et rend ce qu'elle a coûté en euros (0 s'il n'y en avait pas)."""
+        with self.verrou:
+            tache, self.tache = self.tache, None
+        return tache["depense"] if tache else 0.0
+
+    def compter_tache(self, cout_eur: float) -> None:
+        with self.verrou:
+            if self.tache:
+                self.tache["depense"] += cout_eur
+
+    def refus_tache(self) -> str | None:
+        """La raison de bloquer l'appel au nom de la tâche en cours, ou None."""
+        with self.verrou:
+            tache = self.tache
+            if tache and time.monotonic() > tache["fin"]:
+                tache = self.tache = None
+            if tache and tache["depense"] >= tache["plafond"]:
+                return (f"Plafond de la tâche « {tache['nom']} » atteint : {tache['depense']:.2f} € / {tache['plafond']:g} €. "
+                        "Appel bloqué : arrête-toi et dis où tu en es.")
+        return None
+
     # --- les deux moments de chaque appel ------------------------------------
     def on_chat_model_start(self, serialized, messages, *, run_id, metadata=None, **kwargs):
         depense = self.depense_mois_eur()
         if depense >= BUDGET_EUR:
             raise BudgetDepasse(f"Budget du mois atteint : {depense:.2f} € / {BUDGET_EUR:g} €. Appel bloqué.")
+        refus = self.refus_tache()
+        if refus:
+            raise BudgetDepasse(refus)
         # Qui appelle ? deepagents met le nom du SOUS-agent dans les métadonnées ;
         # les autres appels portent l'étiquette donnée à modele() ; sinon, c'est
         # l'orchestrateur.
@@ -140,6 +175,7 @@ class Compteur(BaseCallbackHandler):
                          + (details.get("ephemeral_1h_input_tokens") or 0),
                          recherches, cout))
                 recherches = 0  # une seule fois par réponse
+                self.compter_tache(cout * TAUX_USD_EUR)
                 apres = avant + cout * TAUX_USD_EUR
                 if avant < SEUIL_ALERTE * BUDGET_EUR <= apres:
                     for alerter in self.alertes:

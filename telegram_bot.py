@@ -21,6 +21,11 @@ Dans Telegram :
     boutons ✅ / ❌  → valider ou refuser une action
     boutons 👍 / 👎  → ton avis sur un article de la veille (affine le tri)
     un message pendant qu'une validation attend → refus + consigne pour l'agent
+
+Les accords pour le PC (🖐️, /rearmer, /lecon, /fin_lecon) ne passent pas par ce bot : c'est le guichet des
+accords (guichet.py) qui les traite, sous un autre utilisateur, avec une clé que ce bot ne peut pas lire.
+Quand le guichet est installé en relais (TELEGRAM_RELAIS dans .env), c'est lui qui écoute Telegram et ce bot
+lit ses messages chez lui, par une prise locale.
 """
 
 import json
@@ -36,13 +41,17 @@ from dotenv import dotenv_values
 import attentes
 import candidature
 import collecte
+import demarrage
 import profil
+import suivi
 from datetime import date
 import veille
 
 config = dotenv_values(".env")
 TELEGRAM = f"https://api.telegram.org/bot{config['TELEGRAM_TOKEN'].strip()}"
 MON_CHAT = int(config["TELEGRAM_CHAT_ID"])
+RELAIS = (config.get("TELEGRAM_RELAIS") or "").strip()     # la prise du guichet des accords, s'il écoute Telegram à notre place
+COMMANDES_PC = {"/rearmer", "/lecon", "/fin_lecon"}
 
 service = httpx.Client(base_url="http://127.0.0.1:8765", timeout=None)  # une tâche peut durer des minutes
 telegram = httpx.Client(timeout=60)
@@ -149,10 +158,27 @@ def notifier_validation(thread_id: str, v: dict) -> None:
                      {"text": "❌ Refuser", "callback_data": f"n:{v['id']}"}]])
 
 
+FIL_PERIME = 410      # le service ne peut plus continuer cette conversation (voir service.fil_perime)
+
+
+def detail_de(reponse: httpx.Response) -> str:
+    """Le message d'erreur du service, même quand sa réponse n'est pas du JSON."""
+    try:
+        return str(reponse.json().get("detail") or reponse.text)[:500]
+    except ValueError:
+        return f"Le service a répondu {reponse.status_code} sans explication : {reponse.text[:200]}"
+
+
+def nouveau_fil() -> str:
+    etat["fil"] = f"telegram-{datetime.now():%Y%m%d-%H%M%S}"
+    ETAT.write_text(json.dumps(etat))
+    return etat["fil"]
+
+
 def suivre(thread_id: str, reponse: httpx.Response) -> None:
     """Affiche un tour de l'agent, puis les validations qu'il demande."""
     if reponse.is_error:
-        envoyer(f"⚠️ {reponse.json().get('detail', reponse.text)}")
+        envoyer(f"⚠️ {detail_de(reponse)}")
         return
     resultat = reponse.json()
     resume_evenements(resultat["evenements"])
@@ -183,19 +209,25 @@ def traiter_texte(texte: str) -> None:
     if texte == "/candidatures":
         envoyer(candidature.texte_etat(candidature.db()))
         return
+    if texte == "/suivi":                     # où en sont les candidatures envoyées ; regarde d'abord la boîte mail
+        suivi.passage_du_jour(envoyer)
+        envoyer(suivi.tableau(suivi.db(), date.today()))
+        return
     if texte == "/postuler":                  # les offres gardées (👍) qui n'ont pas encore de dossier
         proposer_candidatures()
         return
+    if texte in COMMANDES_PC:                 # arrivées ici, c'est que le guichet des accords n'est pas en place
+        envoyer("🖐️ Les commandes du PC passent par le guichet des accords, qui n'est pas installé : "
+                "sudo bash deploy/installer_guichet.sh")
+        return
     if texte == "/nouveau":
-        etat["fil"] = f"telegram-{datetime.now():%Y%m%d-%H%M%S}"
-        ETAT.write_text(json.dumps(etat))
-        envoyer(f"🆕 Nouvelle conversation : {etat['fil']}")
+        envoyer(f"🆕 Nouvelle conversation : {nouveau_fil()}")
     elif texte == "/cout":
         envoyer(service.get("/cout").json()["texte"])
     elif texte == "/playbook":
         envoyer(service.get("/playbook").json()["texte"] or "(playbook vide)")
     elif texte == "/start":
-        envoyer("👋 Nestor est là. Écris-moi ta demande.\n/nouveau · /cout · /playbook · /bon · /mauvais")
+        envoyer("👋 Nestor est là. Écris-moi ta demande.\n/nouveau · /cout · /playbook · /bon · /mauvais · /candidatures · /suivi")
     elif texte.split()[0] in {"/bon", "/mauvais"}:
         donner_avis(fil, texte)
     else:
@@ -206,7 +238,14 @@ def traiter_texte(texte: str) -> None:
             decider(attente[0]["id"], {"type": "reject", "message": f"Refusé. Consigne : {texte}"})
         else:
             tg("sendChatAction", chat_id=MON_CHAT, action="typing")
-            suivre(fil, service.post(f"/fils/{fil}/messages", json={"texte": texte}))
+            reponse = service.post(f"/fils/{fil}/messages", json={"texte": texte})
+            if reponse.status_code == FIL_PERIME:       # on repart sur une conversation neuve, une seule fois
+                fil = nouveau_fil()
+                envoyer("🆕 L'ancienne conversation ne pouvait plus continuer après la mise à jour de Nestor : "
+                        "j'en ouvre une nouvelle. Je n'ai plus en tête ce qu'on s'y était dit.")
+                tg("sendChatAction", chat_id=MON_CHAT, action="typing")
+                reponse = service.post(f"/fils/{fil}/messages", json={"texte": texte})
+            suivre(fil, reponse)
 
 
 # --- /bon et /mauvais : l'avis en deux temps ----------------------------------
@@ -221,7 +260,7 @@ def donner_avis(fil: str, texte: str) -> None:
     envoyer("🔍 Le réflecteur relit l'échange…")
     r = service.post(f"/fils/{fil}/avis", json={"positif": commande == "/bon", "commentaire": commentaire})
     if r.is_error:
-        envoyer(f"⚠️ {r.json().get('detail', r.text)}")
+        envoyer(f"⚠️ {detail_de(r)}")
         return
     r = r.json()
     envoyer("🩺 Diagnostic : " + r["diagnostic"] + "".join(f"\n🏷️ {e}" for e in r["etiquettes"]))
@@ -271,6 +310,15 @@ def traiter_bouton(bouton: dict) -> None:
             suite = "\n\n→ déjà réglé"
         tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"], text=msg["text"] + suite)
         return
+    if choix == "su":                         # suivi d'une candidature envoyée : correction d'un classement, relance faite
+        offre, _, quoi = reste.partition(":")
+        try:
+            etat_suivi = suivi.corriger(suivi.db(), int(offre), quoi)
+            suite = "\n\n→ ✅ relance notée" if quoi == "relancée" else f"\n\n→ {etat_suivi}"
+        except suivi.SuiviRefuse as e:
+            suite = f"\n\n→ ⚠️ {e}"
+        tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"], text=msg["text"] + suite)
+        return
     if choix in {"of+", "of-"}:               # avis sur une offre d'emploi du matin
         collecte.donner_avis(int(reste), 1 if choix == "of+" else -1)
         tg("editMessageText", chat_id=MON_CHAT, message_id=msg["message_id"],
@@ -304,6 +352,20 @@ def traiter_bouton(bouton: dict) -> None:
         decider(reste, decision)
 
 
+def service_pret() -> bool:
+    """Le service répond-il ? Non, pendant la demi-minute de son démarrage."""
+    try:
+        return service.get("/sante", timeout=3).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def attendre_service() -> None:
+    """Si le service démarre, on te le dit et on patiente. S'il ne vient pas, la suite le dira d'elle-même."""
+    demarrage.attendre(service_pret, lambda: envoyer("⏳ Nestor démarre : je garde ta demande et je la traite dès qu'il est prêt."),
+                       time.sleep, time.monotonic)
+
+
 def traiter(maj: dict) -> None:
     """Une « mise à jour » Telegram : un message ou un appui sur un bouton."""
     try:
@@ -312,11 +374,13 @@ def traiter(maj: dict) -> None:
             if m["chat"]["id"] != MON_CHAT:
                 return                       # pas toi → ignoré, sans répondre
             if "text" in m:
+                attendre_service()
                 traiter_texte(m["text"].strip())
         elif "callback_query" in maj:
             b = maj["callback_query"]
             if b["from"]["id"] != MON_CHAT:
                 return
+            attendre_service()
             traiter_bouton(b)
     except httpx.ConnectError:
         envoyer("❌ Le service ne répond pas (sudo systemctl status orchestr).")
@@ -338,18 +402,28 @@ def surveiller() -> None:
         time.sleep(30)
 
 
+def lire_mises_a_jour():
+    """Rend la fonction qui va chercher les messages : chez le guichet des accords s'il fait relais, sinon chez Telegram."""
+    if RELAIS:
+        guichet = httpx.Client(transport=httpx.HTTPTransport(uds=RELAIS), timeout=60)
+        return lambda decalage: guichet.get("http://guichet/getUpdates",
+                                            params={"timeout": 50} | ({"offset": decalage} if decalage is not None else {})).json()
+    return lambda decalage: telegram.get(f"{TELEGRAM}/getUpdates", params={"timeout": 50, "offset": decalage}, timeout=60).json()
+
+
 def main() -> None:
     threading.Thread(target=surveiller, daemon=True).start()
     # Plusieurs demandes en parallèle : un long travail n'empêche pas /cout ou un bouton.
     ouvriers = ThreadPoolExecutor(max_workers=4)
     decalage = None
-    print("📞 Bot Telegram à l'écoute.", flush=True)
+    lire = lire_mises_a_jour()
+    print(f"📞 Bot Telegram à l'écoute{' (par le guichet des accords)' if RELAIS else ''}.", flush=True)
     while True:
         try:
-            # Long polling : Telegram garde la question ouverte jusqu'à 50 s s'il n'a rien.
-            r = telegram.get(f"{TELEGRAM}/getUpdates", params={"timeout": 50, "offset": decalage}, timeout=60).json()
-        except httpx.HTTPError:
-            time.sleep(5)                    # pas de réseau : on réessaie
+            # Long polling : la question reste ouverte jusqu'à 50 s s'il n'y a rien.
+            r = lire(decalage)
+        except (httpx.HTTPError, ValueError):
+            time.sleep(5)                    # pas de réseau, guichet en train de redémarrer : on réessaie
             continue
         for maj in r.get("result", []):
             decalage = maj["update_id"] + 1  # « j'ai bien reçu jusqu'ici »

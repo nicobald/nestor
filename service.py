@@ -98,6 +98,15 @@ def en_attente(thread_id: str) -> list[dict]:
             for i in agent.get_state(config_de(thread_id)).interrupts]
 
 
+CODE_FIL_PERIME = 410
+
+
+def fil_perime(erreur: Exception) -> bool:
+    """Vrai quand l'API refuse l'historique du fil : ses blocs de réflexion sont signés pour les outils et la
+    consigne du jour où ils ont été écrits, et ne valent plus après une mise à jour (vu le 27/12/2026)."""
+    return "Invalid `signature` in `thinking` block" in str(erreur)
+
+
 def faire_tourner(thread_id: str, entree) -> dict:
     """Fait avancer le graphe jusqu'à la fin du tour ou jusqu'à une validation."""
     with verrous[thread_id]:
@@ -107,6 +116,11 @@ def faire_tourner(thread_id: str, entree) -> dict:
                 evts += evenements(update)
         except couts.BudgetDepasse as e:
             evts.append({"type": "erreur", "texte": f"⛔ {e}"})
+        except Exception as e:      # le guichet doit toujours recevoir une réponse lisible, jamais une page d'erreur
+            if fil_perime(e):
+                raise HTTPException(CODE_FIL_PERIME, "Cette conversation date d'avant une mise à jour de Nestor "
+                                    "et ne peut plus continuer.") from e
+            raise HTTPException(502, f"Le modèle a refusé la demande : {type(e).__name__} : {str(e)[:300]}") from e
         connexion_store.execute("INSERT OR REPLACE INTO fils VALUES (?, ?)",
                                 (thread_id, datetime.now().isoformat(timespec="seconds")))
         return {"evenements": evts, "validations": en_attente(thread_id)}
